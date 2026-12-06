@@ -1,5 +1,5 @@
 ﻿// K·CBT Service Worker — 진짜 오프라인 시험 가능 (그림문제 포함 전체 캐싱)
-const CACHE = 'koryo-cbt-v262-full';   // 관리자 회원목록 기수별 필터(슈퍼·기관 양쪽) 추가
+const CACHE = 'koryo-sectest-v263-privacy1';   // 관리자 회원목록 기수별 필터(슈퍼·기관 양쪽) 추가
 
 // 핵심 파일 (즉시 캐시)
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
@@ -317,69 +317,66 @@ const EXTRA_ASSETS = [
   './icons/icon-512.png'
 ];
 
-self.addEventListener('install', e => {
-  self.skipWaiting();
-  // 핵심 파일만 즉시 캐시 (빠른 설치)
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE_ASSETS).catch(()=>{})));
-});
-
-self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys => Promise.all(
-      keys.filter(k => k !== CACHE).map(k => caches.delete(k))
-    )).then(() => self.clients.claim())
-  );
-});
-
-// 네트워크 우선 — 항상 최신 시도, 실패 시 캐시 폴백
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  const url = e.request.url;
-  if (url.includes('firebaseio.com') || url.includes('googleapis.com') ||
-      url.includes('gstatic.com') || url.includes('firebase')) {
-    return;
-  }
-  e.respondWith(
-    fetch(e.request).then(res => {
-      if (res && res.status === 200 && res.type === 'basic') {
-        const clone = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, clone)).catch(()=>{});
+const SCOPE = new URL(self.registration.scope);
+const INDEX = new URL('index.html', SCOPE).href;
+const HASH = '3e2848284b0322f7a1345627a3bd837d30e9a1050469338a0eda416a6edfc30c';
+const TEST_SITE = true;
+const local = url => url.origin===SCOPE.origin && url.pathname.startsWith(SCOPE.pathname);
+function indexRequest(url) {
+  return local(url) && (url.pathname===SCOPE.pathname || url.pathname===new URL(INDEX).pathname);
+}
+function owned(url) {
+  return local(url) && (TEST_SITE || !url.pathname.startsWith(new URL('sectest/',SCOPE).pathname));
+}
+async function verifiedIndex() {
+  const res=await fetch(INDEX,{cache:'reload',credentials:'omit'});
+  if(!res.ok)throw new Error('HTML unavailable');
+  const b=await res.clone().arrayBuffer();
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
+  if(hash!==HASH) throw new Error('HTML revision');
+  return res;
+}
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+  const page=await verifiedIndex(), cache=await caches.open(CACHE);
+  await cache.put(INDEX,page);
+  await Promise.all(CORE_ASSETS.filter(k=>!indexRequest(new URL(k,SCOPE))).map(async k=>{
+    try{const r=await fetch(k,{cache:'reload'});if(r.ok)await cache.put(k,r);}catch{}
+  }));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  const current=await caches.open(CACHE);
+  for(const k of await caches.keys()){
+    if(k===CACHE || !/^(koryo-cbt-|koryo-sectest-)/.test(k))continue;
+    const old=await caches.open(k);
+    for(const req of await old.keys()){
+      const url=new URL(req.url);
+      if(!owned(url))continue;
+      if(/\.(?:webp|png|jpe?g|gif|svg|mp3|ogg|woff2?|pdf)$/i.test(url.pathname)){
+        try{if(!await current.match(req)){const r=await old.match(req);if(r?.ok)await current.put(req,r);}}catch{}
       }
-      return res;
-    }).catch(() => caches.match(e.request))
-  );
-});
-
-// 페이지 메시지 처리
-self.addEventListener('message', e => {
-  if (e.data === 'CACHE_NOW') {
-    // 핵심 + 그림문제 + 아이콘 모두 캐시 (오프라인 완전 대비)
-    cacheAll(e.source);
-    return;
-  }
-  if (e.data === 'CLEAR_CACHE') {
-    caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).then(() => {
-      e.source && e.source.postMessage({ type: 'CLEARED', ok: true });
-    });
-  }
-});
-
-async function cacheAll(client){
-  const all = [...CORE_ASSETS, ...EXTRA_ASSETS];
-  const total = all.length;
-  let done = 0, failed = 0;
-  const cache = await caches.open(CACHE);
-  for (const url of all){
-    try {
-      const res = await fetch(url, { cache: 'reload' });
-      if (res && res.ok) await cache.put(url, res);
-      else failed++;
-    } catch(err){ failed++; }
-    done++;
-    // 매 20개마다 진행률 보고
-    if (client && done % 20 === 0) {
-      try { client.postMessage({ type:'CACHE_PROGRESS', done, total, failed }); } catch(e){}
+      await old.delete(req);
     }
+    if(!(await old.keys()).length)await caches.delete(k);
   }
-  if (client) {
-    try { client.postMess
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',e=>{
+  const u=new URL(e.request.url);
+  if(e.request.method!=='GET'||!owned(u))return;
+  if(indexRequest(u)){
+    e.respondWith((async()=>{const c=await caches.open(CACHE);return (await c.match(INDEX))||await verifiedIndex();})());return;
+  }
+  if(u.pathname.endsWith('.html')||e.request.mode==='navigate')return;
+  const rootAsset=EXTRA_ASSETS.some(p=>new URL(p,SCOPE).href===u.href)||CORE_ASSETS.some(p=>new URL(p,SCOPE).href===u.href);
+  if(!rootAsset)return;
+  e.respondWith((async()=>{const c=await caches.open(CACHE);try{const r=await fetch(e.request);if(r.ok)await c.put(e.request,r.clone());return r;}catch{return (await c.match(e.request))||Response.error();}})());
+});
+self.addEventListener('message',e=>{
+  if(e.data==='CLEAR_CACHE'){e.waitUntil((async()=>{const c=await caches.open(CACHE);for(const r of await c.keys())if(r.url!==INDEX)await c.delete(r);e.source?.postMessage({type:'CLEARED',ok:true});})());return;}
+  if(e.data!=='CACHE_NOW')return;
+  e.waitUntil((async()=>{const c=await caches.open(CACHE), assets=[...CORE_ASSETS,...EXTRA_ASSETS];let done=0,failed=0;
+    for(const p of assets){try{if(!indexRequest(new URL(p,SCOPE))){const r=await fetch(p,{cache:'reload'});if(!r.ok)throw new Error();await c.put(p,r);}}catch{failed++;}if(++done%20===0)e.source?.postMessage({type:'CACHE_PROGRESS',done,total:assets.length,failed});}
+    e.source?.postMessage({type:'CACHED',ok:failed===0,done,total:assets.length,failed});
+  })());
+});
