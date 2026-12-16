@@ -23802,5 +23802,215 @@ refresh();setInterval(refresh,700);
 })();
 </script>
 <!-- KAPP_HOENGSEONG_42_END -->
+<!-- att-news:start -->
+<script>
+window.ATT_NEWS_URL="https://attendance-7uvx545nia-du.a.run.app";
+window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 화면에서 「그룹 가입」을 누릅니다(한 번만).", "href": "https://groups.google.com/g/koryo-attendance"}, {"t": "② 테스터 되기", "s": "「테스터 되기」를 누릅니다(한 번만).", "href": "https://play.google.com/apps/testing/kr.koryocare.attendance"}, {"t": "③ 플레이 스토어에서 설치", "s": "「설치」를 누른 뒤 「열기」를 누릅니다.", "href": "https://play.google.com/store/apps/details?id=kr.koryocare.attendance"}];
+</script>
+<script>
+/* K앱 「출석하러 가기」 → 전자출결 앱 열기.
+   안드로이드(크롬·홈 화면 K앱): 플레이 스토어 판 전자출결 앱을 연다. 링크를 받는 판이면 바로 열리고,
+   아니면 크롬이 플레이 스토어의 이 앱 화면으로 보내 주므로 「열기」를 누르면 된다. 처음 설치 순서도 함께 보여 준다.
+   출결 앱 안(window.AttAndroid)·아이폰은 출결 화면 주소로 바로 간다. */
+(function () {
+  'use strict';
+  const base = String(window.ATT_NEWS_URL || '').replace(/\/+$/, '');
+  const PKG = 'kr.koryocare.attendance';
+  const goPaths = ['sayu', 'ot', 'practice', 'todo', 'timetable'];
+  const ua = navigator.userAgent || '';
+  const android = /Android/.test(ua);
+  function webURL(go) { return base + '/' + (goPaths.includes(go) ? '#go=' + go : ''); }
+  function el(kind, text) { const e = document.createElement(kind); if (text != null) e.textContent = text; return e; }
+  function appIntent(go) { return 'intent://open/' + (goPaths.includes(go) ? '?go=' + go : '') + '#Intent;scheme=koryoattendance;package=' + PKG + ';end'; }
+  function steps() { const s = window.ATT_ANDROID_STEPS; return Array.isArray(s) ? s.filter((x) => x && typeof x.t === 'string' && typeof x.href === 'string' && /^https:\/\//i.test(x.href)).slice(0, 5) : []; }
+  const BTN = 'box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;width:100%;min-height:52px;margin:8px 0;padding:8px;border-radius:10px;font:inherit;text-decoration:none;cursor:pointer;';
+  function panel(go, installOnly) {
+    const previous = document.getElementById('att-app-choice'); if (previous) previous.remove();
+    const box = el('section'); box.id = 'att-app-choice'; box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', '출결 앱 열기');
+    box.style.cssText = 'position:fixed;z-index:2147483001;inset:4% 4% auto;max-height:92%;overflow:auto;max-width:440px;margin:auto;padding:20px;border:2px solid #0f766e;border-radius:16px;background:white;color:#142923;font:18px/1.5 sans-serif;box-shadow:0 4px 22px #0004;text-align:left';
+    let primary = null;
+    const button = (text, href, click, strong) => {
+      const b = el(href ? 'a' : 'button', text);
+      b.style.cssText = BTN + (strong ? 'background:#0f766e;color:#fff;border:0;font-weight:700;font-size:20px' : 'background:#f0f8f6;color:#07554b;border:1px solid #0f766e');
+      if (href) b.href = href; else b.type = 'button'; if (click) b.onclick = click;
+      box.appendChild(b); if (!primary) primary = b; return b;
+    };
+    box.appendChild(el('h2', installOnly ? '전자출결 앱 설치' : '출결 앱 열기')).style.cssText = 'margin:0 0 6px;font-size:22px;color:#0f766e';
+    if (!installOnly) {
+      box.appendChild(el('p', '아래 단추를 누르세요. 플레이 스토어 화면이 나오면 「열기」를 누르면 됩니다.')).style.margin = '0 0 4px';
+      button('📲 출결 앱 열기', appIntent(go), null, true);
+    }
+    const list = steps();
+    if (list.length) {
+      const h = box.appendChild(el('h3', installOnly ? '아래 순서대로 한 번만 하면 됩니다' : '앱이 없을 때: 처음 한 번만')); h.style.cssText = 'margin:14px 0 4px;font-size:17px;color:#374151';
+      const ol = box.appendChild(el('ol')); ol.style.cssText = 'margin:0;padding:0;list-style:none';
+      list.forEach((x) => {
+        const li = ol.appendChild(el('li')); li.style.margin = '6px 0';
+        const a = li.appendChild(el('a', x.t)); a.href = x.href; a.target = '_blank'; a.rel = 'noopener';
+        a.style.cssText = BTN + 'justify-content:flex-start;text-align:left;background:#fff;color:#07554b;border:1px solid #9ccfc6;margin:0';
+        if (x.s) { const s = li.appendChild(el('div', x.s)); s.style.cssText = 'font-size:14px;color:#4b5563;margin:2px 4px 0'; }
+        if (!primary) primary = a;
+      });
+    } else {
+      const apk = window.ATT_ANDROID_INSTALL_URL;
+      if (typeof apk === 'string' && /^https:\/\//i.test(apk)) button('출결 앱 설치하기', apk);
+      else box.appendChild(el('p', '앱이 없으면 교육원에 설치를 부탁해 주세요.'));
+    }
+    button('닫기', null, () => box.remove());
+    document.body.appendChild(box); if (primary) primary.focus();
+  }
+  window.attOpenAttendance = function (go) {
+    if (android && !window.AttAndroid) { panel(go, false); return; }
+    location.assign(webURL(go));
+  };
+  if (location.hash === '#attandroid' && android) {
+    history.replaceState(history.state, '', location.pathname + location.search); panel('', true);
+  }
+})();
+
+</script>
+<script>
+/* 전자출결 소식(att-news) v2 — K앱 첫 화면에 「출결 앱에 새로 온 것」을 알려 준다.
+   - 출결 서버의 /api/kapp/news 에 K앱 로그인 토큰(Firebase ID 토큰)과 K앱 로그인 정보(기관·기수·이름·생년월일)를 보내고, 건수·제목만 받아 보여 준다.
+   - 사유 쓰기·서명은 출결 앱에서 한다(「지금 하러 가기」가 출결 앱의 그 화면을 연다). K앱 DB에는 아무것도 쓰지 않는다.
+   - 출결 서버에 닿지 않거나 기관이 켜 두지 않았으면 아무것도 보이지 않는다(K앱 사용에 영향 없음).
+   넣는 곳: K앱 index.html 끝(</body> 앞). 먼저 window.ATT_NEWS_URL 에 출결 서버 주소를 적는다. */
+(function () {
+  'use strict';
+  if (window.__attNews) return; window.__attNews = 1;
+  var ATT = String(window.ATT_NEWS_URL || '').replace(/\/+$/, ''); if (!/^https?:\/\//.test(ATT)) return;
+  var CSS = '' +
+    '#attnCard{margin:10px 0 12px;border-radius:16px;background:#fff;border:2px solid #0f766e;box-shadow:0 2px 8px rgba(15,118,110,.12);overflow:hidden;font-size:16px;line-height:1.4;color:#1f2937;text-align:left}' +
+    '#attnCard *{box-sizing:border-box}' +
+    '#attnCard .attn-h{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#0f766e;color:#fff;font-weight:700;font-size:16px}' +
+    '#attnCard .attn-h span:last-child{margin-left:auto;font-weight:400;font-size:13px;opacity:.85}' +
+    '#attnCard .attn-row{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:10px 14px;border:0;border-top:1px solid #e5e7eb;background:#fff;color:#1f2937;font:inherit;text-align:left;cursor:pointer}' +
+    '#attnCard .attn-row:first-of-type{border-top:0}' +
+    '#attnCard .attn-row:active{background:#f0fdfa}' +
+    '#attnCard .attn-i{font-size:22px;width:28px;text-align:center;flex:none}' +
+    '#attnCard .attn-t{flex:1;min-width:0}' +
+    '#attnCard .attn-t b{display:block;font-size:16px}' +
+    '#attnCard .attn-t small{display:block;font-size:13px;color:#4b5563;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '#attnCard .attn-go{flex:none;font-size:14px;font-weight:700;color:#0f766e}' +
+    '#attnCard .attn-new{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;vertical-align:2px}' +
+    '#attnOv{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;background:rgba(17,24,39,.55);padding:12px;font-size:16px;line-height:1.45;color:#1f2937;text-align:left}' +
+    '#attnOv *{box-sizing:border-box}' +
+    '#attnOv .attn-box{width:100%;max-width:440px;margin-bottom:max(8px,env(safe-area-inset-bottom));background:#fff;border-radius:20px;padding:20px 18px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}' +
+    '#attnOv .attn-bell{font-size:30px;line-height:1}' +
+    '#attnOv h3{margin:6px 0 2px;font-size:20px;color:#0f766e}' +
+    '#attnOv p{margin:0 0 10px;color:#4b5563;font-size:15px}' +
+    '#attnOv ul{list-style:none;margin:0 0 14px;padding:0}' +
+    '#attnOv li{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid #e5e7eb;font-size:16px}' +
+    '#attnOv li span:first-child{font-size:20px;width:26px;text-align:center;flex:none}' +
+    '#attnOv li small{display:block;color:#4b5563;font-size:14px}' +
+    '#attnOv .attn-btns{display:flex;gap:8px}' +
+    '#attnOv button{flex:1;min-height:52px;border-radius:14px;border:0;font:inherit;font-size:17px;font-weight:700;cursor:pointer}' +
+    '#attnOv .attn-yes{background:#0f766e;color:#fff}' +
+    '#attnOv .attn-no{flex:0 0 34%;background:#f3f4f6;color:#374151}';
+  var style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장 못 해도 넘어간다 */ } return null; }
+  function md(d) { return Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일'; }
+  // K앱에서 로그인한 수강생(관리자·손님 제외)
+  function who() {
+    var u = window.CURR_USER; if (!u || u.isGuest || window.SUPER_USER || window.ADMIN_USER || (window._FB && window._FB.staffRole)) return null;
+    var w = { '기관명': String(u['기관명'] || ''), '기수': String(u['기수'] || ''), name: String(u.name || ''), birth: String(u.birth || '') };
+    return w['기관명'] && w['기수'] && w.name && w.birth ? w : null;
+  }
+  var keyOf = function (w) { return 'attn_' + [w['기관명'], w['기수'], w.name, w.birth.replace(/\D/g, '').slice(-6)].join('|'); };
+  function token() {
+    var fb = window._FB;
+    return Promise.resolve(fb && (fb.authReady || fb.signedIn)).then(function () {
+      // 보호된 12/7 화면은 확인된 학생의 Firebase 인증을 별도로 보관한다.
+      var a = fb && fb.learnerAuth ? fb.learnerAuth : window.firebase && window.firebase.auth && window.firebase.auth();
+      var cu = a && a.currentUser; return cu ? cu.getIdToken() : null;
+    }).catch(function () { return null; });
+  }
+  function home() {
+    var m = document.getElementById('modeSelect');
+    // K앱의 첫 화면은 화면에 고정되어 있어 보여도 offsetParent가 없을 수 있다.
+    return m && !m.classList.contains('hidden') && m.getClientRects().length ? m : null;
+  }
+  function open(go) {
+    if (typeof window.attOpenAttendance === 'function') { window.attOpenAttendance(go); return; }
+    location.assign(ATT + '/' + (go ? '#go=' + go : ''));
+  }
+  // 받은 소식 → 줄 목록
+  function rows(d, seen) {
+    var out = [];
+    if (d.sayu > 0) out.push({ k: 'sayu', i: '📄', t: '사유서 ' + d.sayu + '건', s: '빠진 날 사유를 써 주세요', go: 'sayu', btn: '쓰기' });
+    if (d.ot && !d.ot.done) out.push({ k: 'ot', i: '📋', t: d.ot.title || '오리엔테이션 확인서', s: '읽고 서명해 주세요', go: 'ot', btn: '서명' });
+    if (d.docs && d.docs.n > 0) out.push({ k: 'docs', i: '🗂', t: '작성할 서류 ' + d.docs.n + '건', s: (d.docs.titles || []).join(', '), go: 'todo', btn: '보기' });
+    if (d.pr && d.pr.next) out.push({ k: 'pr', i: '🏥', t: '현장실습', s: '다음 실습 ' + md(d.pr.next), go: 'practice', btn: '보기', isNew: !!d.pr.sig && seen.pr !== d.pr.sig });
+    return out;
+  }
+  var last = null, lastAt = 0, busy = false, shownFor = '';
+  function draw(d, w) {
+    var old = document.getElementById('attnCard'); var box = home();
+    var key = w ? keyOf(w) : ''; var seen = (key && store(key)) || {};
+    var list = d && d.on && d.found ? rows(d, seen) : [];
+    if (!box || !w || !d || !d.on || !d.found) { if (old) old.remove(); return; } // 출결 명단에 등록된(교육원이 승인한) 수강생에게만 보인다
+    var card = el('section'); card.id = 'attnCard'; card.setAttribute('aria-label', '출결 앱 소식');
+    var hd = el('div', 'attn-h'); hd.appendChild(el('span', '', '🔔 출결 앱 소식')); hd.appendChild(el('span', '', d.at ? d.at + ' 기준' : '')); card.appendChild(hd);
+    var attendance = el('button', 'attn-row', '출석하러 가기'); attendance.type = 'button';
+    attendance.style.fontWeight = '700'; attendance.onclick = function () { open(''); }; card.appendChild(attendance);
+    list.forEach(function (r) {
+      var b = el('button', 'attn-row'); b.type = 'button';
+      b.appendChild(el('span', 'attn-i', r.i)); var tx = el('span', 'attn-t'); var bt = el('b', '', r.t); if (r.isNew) bt.appendChild(el('span', 'attn-new', '새 일정')); tx.appendChild(bt); if (r.s) tx.appendChild(el('small', '', r.s)); b.appendChild(tx);
+      b.appendChild(el('span', 'attn-go', r.btn + ' ›'));
+      b.onclick = function () { if (r.k === 'pr') { seen.pr = d.pr.sig; store(key, seen); } open(r.go); };
+      card.appendChild(b);
+    });
+    var mount = document.getElementById('sayuAlertBox') || document.getElementById('adBannerBox');
+    if (old) old.replaceWith(card); else if (mount && mount.parentNode) mount.parentNode.insertBefore(card, mount); else (box.querySelector('.mode-content') || box).prepend(card);
+    if (list.length) pop(d, w, list, key, seen);
+  }
+  // 알림 창: 전에 본 것보다 늘었을 때만 한 번 띄운다(줄어든 것은 조용히 맞춘다)
+  function pop(d, w, list, key, seen) {
+    var ack = seen.ack || { sayu: 0, ot: '', docs: [], pr: '' };
+    var now = { sayu: d.sayu || 0, ot: d.ot && !d.ot.done ? (d.ot.title || 'ot') : '', docs: (d.docs && d.docs.titles) || [], pr: (d.pr && d.pr.next && d.pr.sig) || '' };
+    var more = now.sayu > ack.sayu || (now.ot && now.ot !== ack.ot) || now.docs.some(function (x) { return ack.docs.indexOf(x) < 0; }) || (now.pr && now.pr !== ack.pr);
+    if (!more) { if (JSON.stringify(now) !== JSON.stringify(ack)) { seen.ack = now; store(key, seen); } return; }
+    if (document.getElementById('attnOv') || shownFor === key + JSON.stringify(now)) return;
+    shownFor = key + JSON.stringify(now);
+    var ov = el('div'); ov.id = 'attnOv'; ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', '출결 앱 알림');
+    var bx = el('div', 'attn-box'); bx.appendChild(el('div', 'attn-bell', '🔔')); bx.appendChild(el('h3', '', '출결 앱에서 알려 드려요'));
+    bx.appendChild(el('p', '', (d.name || w.name) + ' 님, 새로 온 것이 있어요.'));
+    var ul = el('ul'); list.forEach(function (r) { var li = el('li'); li.appendChild(el('span', '', r.i)); var s = el('span'); s.appendChild(el('b', '', r.t)); if (r.s) s.appendChild(el('small', '', r.s)); li.appendChild(s); ul.appendChild(li); }); bx.appendChild(ul);
+    var close = function () { seen.ack = now; store(key, seen); ov.remove(); };
+    var btns = el('div', 'attn-btns'); var no = el('button', 'attn-no', '나중에'); no.type = 'button'; no.onclick = close;
+    var yes = el('button', 'attn-yes', '지금 하러 가기'); yes.type = 'button'; yes.onclick = function () { close(); if (list[0].k === 'pr') { seen.pr = d.pr.sig; store(key, seen); } open(list[0].go); };
+    btns.appendChild(no); btns.appendChild(yes); bx.appendChild(btns); ov.appendChild(bx);
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    document.body.appendChild(ov); setTimeout(function () { yes.focus(); }, 50);
+  }
+  function check(force) {
+    var w = who();
+    if (!w || (last && last.k !== keyOf(w))) {
+      last = null; shownFor = ''; draw(null, null); var popup = document.getElementById('attnOv'); if (popup) popup.remove();
+    }
+    if (!w || !home()) return;
+    if (!force && last && last.k === keyOf(w) && Date.now() - lastAt < 60000) { draw(last.d, w); return; }
+    if (busy) return; busy = true;
+    token().then(function (tk) {
+      if (!tk) return null;
+      return fetch(ATT + '/api/kapp/news', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: tk, who: w }) })
+        .then(function (r) { return r.ok ? r.json() : null; });
+    }).then(function (d) { if (d && who() && keyOf(who()) === keyOf(w)) { last = { k: keyOf(w), d: d }; lastAt = Date.now(); draw(d, w); } })
+      .catch(function () { /* 출결 서버에 닿지 않으면 조용히 넘어간다 */ })
+      .then(function () { busy = false; });
+  }
+  // K앱 첫 화면이 열릴 때마다, 그리고 출결 앱에서 돌아왔을 때(화면이 다시 보일 때) 새로 묻는다
+  var orig = window.showModeSelect;
+  if (typeof orig === 'function') window.showModeSelect = function () { var r = orig.apply(this, arguments); setTimeout(function () { check(false); }, 400); return r; };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { check(true); }, 400); });
+  window.attNewsCheck = check;
+  setTimeout(function () { check(false); }, 1500);
+})();
+
+</script>
+<!-- att-news:end -->
 </body>
 </html>
