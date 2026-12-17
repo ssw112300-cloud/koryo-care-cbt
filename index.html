@@ -3519,6 +3519,20 @@ function downloadProblemSample(){
 var SUPER_USER=null;
 let AD_LOGIN_MODE='s'; // 's'=super, 'i'=institution
 function getSuper(){try{return JSON.parse(safeGetItem('cbt_super_admin')||'null');}catch(e){return null;}}
+// 관리자 비밀번호는 DB에 평문으로 두지 않는다: PBKDF2-SHA256 해시(pwh)만 저장 (2026-12-17 DB 잠금)
+async function kappPwHash(pw){
+  const enc=new TextEncoder(), salt=crypto.getRandomValues(new Uint8Array(16)), it=310000;
+  const key=await crypto.subtle.importKey('raw',enc.encode(String(pw)),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:it},key,256));
+  const b64=function(u){let t='';u.forEach(function(c){t+=String.fromCharCode(c);});return btoa(t);};
+  return 'pbkdf2$sha256$'+it+'$'+b64(salt)+'$'+b64(bits);
+}
+async function kappHashAdmin(a){
+  const c=Object.assign({},a);
+  if(typeof c.pw==='string'&&c.pw){c.pwh=await kappPwHash(c.pw);}
+  delete c.pw;
+  return c;
+}
 function setSuper(a){
   safeSetItem('cbt_super_admin',JSON.stringify(a));
   // Firestore에도 동기화 (다른 기기/브라우저에서도 유지되도록)
@@ -3526,7 +3540,9 @@ function setSuper(a){
     (async()=>{
       try{
         await window._FB.authReady;
-        await _FB.db.collection('config').doc('super').set(a);
+        const doc=await kappHashAdmin(a);
+        await _FB.db.collection('config').doc('super').set(doc);
+        safeSetItem('cbt_super_admin',JSON.stringify(doc));
         console.log('[setSuper] Firestore 동기화 완료');
       }catch(e){ console.error('[setSuper] Firestore 동기화 실패', e); }
     })();
@@ -3539,17 +3555,20 @@ function setAdminsStore(l){
     (async()=>{
       try{
         await window._FB.authReady;
+        // 비밀번호는 해시(pwh)로만 저장
+        const rows = await Promise.all(l.map(kappHashAdmin));
         // admins 컬렉션 전체 교체 방식
         const colRef = _FB.db.collection('admins');
         const existing = await colRef.get();
         const batch = _FB.db.batch();
         existing.forEach(d=>batch.delete(d.ref));
-        l.forEach((a,i)=>{
+        rows.forEach((a,i)=>{
           const docId = (a.기관명 || 'admin_'+i).replace(/[\/\.]/g,'_');
           batch.set(colRef.doc(docId), a);
         });
         await batch.commit();
-        kappSaveInsts(l);
+        safeSetItem('cbt_admins',JSON.stringify(rows));
+        kappSaveInsts(rows);
       }catch(e){console.error('fsSaveAdmins',e);}
     })();
   }
@@ -4135,20 +4154,21 @@ function editInstAdmin(adminId){
   if(trimmedId!==a.id && admins.find(x=>x.id===trimmedId)){
     altOpen(`ID"${trimmedId}"는 이미 사용 중입니다.`,null);return;
   }
-  const newPw=prompt(`"${a.기관명}" 기관 관리자 비밀번호 변경\n\n새 비밀번호 (4자 이상, 변경 안 하려면 그대로 두고 확인):`, a.pw);
+  const newPw=prompt(`"${a.기관명}" 기관 관리자 비밀번호 변경\n\n새 비밀번호 (4자 이상, 바꾸지 않으려면 비워 두고 확인):`, '');
   if(newPw===null) return; // 취소
-  if(!newPw||newPw.length<4){altOpen('비밀번호는 4자 이상이어야 합니다.',null);return;}
+  if(newPw&&newPw.length<4){altOpen('비밀번호는 4자 이상이어야 합니다.',null);return;}
+  if(!newPw&&!a.pw&&!a.pwh){altOpen('비밀번호를 입력해 주세요.',null);return;}
   admins[idx].id=trimmedId;
-  admins[idx].pw=newPw;
+  if(newPw)admins[idx].pw=newPw;
   setAdminsStore(admins);
   // 현재 로그인된 관리자가 본인이면 세션 업데이트
   if(ADMIN_USER && ADMIN_USER.id===adminId){
     ADMIN_USER.id=trimmedId;
-    ADMIN_USER.pw=newPw;
+    delete ADMIN_USER.pw;
     try{safeSetItem('cbt_admin_curr',JSON.stringify(ADMIN_USER));}catch(e){}
   }
   renderInstList();
-  altOpen(`✓"${a.기관명}" 관리자 정보 수정 완료\nID: ${trimmedId}\n비밀번호: ${newPw.replace(/./g,'*')}`,null);
+  altOpen(`✓"${a.기관명}" 관리자 정보 수정 완료\nID: ${trimmedId}\n비밀번호: ${newPw?newPw.replace(/./g,'*'):'(그대로)'}`,null);
 }
 function deleteInst(adminId){
   const admins=getAdmins();
