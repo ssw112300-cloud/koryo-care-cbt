@@ -1,5 +1,5 @@
 ﻿// K·CBT Service Worker — 진짜 오프라인 시험 가능 (그림문제 포함 전체 캐싱)
-const CACHE = 'koryo-cbt-v458-privacy1-k42-mobilebook-att1-pwh1';   // 강의 대본 전부 새로 씀(Claude)·교육원 AI 음성은 파일이 있는 장만 재생
+const CACHE = 'koryo-cbt-v458-privacy1-k42-mobilebook-att1-pwh1-cert1';   // 강의 대본 전부 새로 씀(Claude)·교육원 AI 음성은 파일이 있는 장만 재생
 
 // 핵심 파일 (즉시 캐시)
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './lecture/voice-player.js?v=sunhi-457'];
@@ -465,7 +465,7 @@ const EXTRA_ASSETS = [
 
 const SCOPE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', SCOPE).href;
-const HASH = '9c8ea717896d0ce92ffadd39ca2f4b01247c7a55adefece42975bcc32a2e7ca6';
+const HASH = '763c043a0a8e43cfa5995fb1950d7204b4e9ce913999457dad41772130dadda3';
 const TEST_SITE = false;
 const local = url => url.origin===SCOPE.origin && url.pathname.startsWith(SCOPE.pathname);
 function indexRequest(url) {

@@ -2663,7 +2663,7 @@ window.signatureWhite = function(canvas, context){
       <button onclick="CBT_CERTIFICATE.open()" style="margin-right:6px">📄 수강확인서</button>
       <button onclick="CBT_PHOTO_SHEET.open()" style="margin-right:6px">📷 사진 자동 정리</button>
       <button onclick="oriAdminOpen()" style="margin-right:6px">📋 57기 오리엔테이션</button>
-      <button onclick="ori58Open()" style="margin-right:6px">📋 58기 오리엔테이션</button>
+      <button onclick="ori58Open()" style="margin-right:6px">📋 58기 오리엔테이션</button>       <button onclick="certIssOpen()" style="margin-right:6px">📜 자격증 교부</button>
       <button onclick="sayuOpenAdmin()" style="margin-right:6px">📄 사유서</button>
       <button class="" data-main41-admin="1" style="display:none" onclick="tt41Open()">📅 41기 시간표</button><button class="" data-main41-admin="1" style="display:none" onclick="ori41Open()">📋 41기 오리엔테이션</button><button onclick="closeUsrUp()">✕</button>
     </div>
@@ -12944,6 +12944,7 @@ function fmtFlashQ(q){ q=String(q||""); var nl=q.search(/\r?\n/); var dlg=q.sear
     if(typeof window._glAutoStop === 'function') window._glAutoStop();
   }
   window.smartBack = function(){
+    if(isVisible('certIss')){ window.certIssClose&&window.certIssClose(); return true; }
     if(window._isOriAdminOpen&&window._isOriAdminOpen()){ window.oriAdminClose&&window.oriAdminClose(); return true; }
     if(window._isSayuAdminOpen&&window._isSayuAdminOpen()){ window.sayuCloseAdmin&&window.sayuCloseAdmin(); return true; }
     if(window._isSayuOpen&&window._isSayuOpen()){ window.sayuBack&&window.sayuBack(); return true; }
@@ -23822,6 +23823,161 @@ refresh();setInterval(refresh,700);
 })();
 </script>
 <!-- KAPP_HOENGSEONG_42_END -->
+<!-- cert-issue:start (자격증 교부대장 — 2026-12-17 Claude) -->
+<style>
+#certIss{position:fixed;inset:0;background:#f4f6fa;z-index:9300;overflow-y:auto;-webkit-overflow-scrolling:touch;color-scheme:light}
+#certIss.hidden{display:none}
+#certIss .ci-top{position:sticky;top:0;background:#0f766e;color:#fff;display:flex;align-items:center;gap:7px;padding:12px;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+#certIss .ci-top button{border:0;border-radius:9px;padding:9px 11px;font-size:14px;font-weight:800;cursor:pointer}
+#certIss .ci-back{background:rgba(255,255,255,.18);color:#fff}
+#certIss .ci-print{background:#fff;color:#0f766e}
+#certIss .ci-ttl{flex:1;font-size:18px;font-weight:800;text-align:center}
+#certIss .ci-wrap{padding:14px 12px 40px;max-width:860px;margin:0 auto}
+#certIss .ci-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;font-size:15px;color:#0f172a}
+#certIss .ci-bar select{font-size:15px;padding:7px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a}
+#certIss .ci-sum{background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:16px;font-weight:800;color:#0f172a}
+#certIss .ci-sum small{display:block;font-size:13px;font-weight:600;color:#64748b;margin-top:3px}
+#certIss .ci-tbl{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;font-size:15px;color:#0f172a}
+#certIss .ci-tbl th{background:#e2e8f0;padding:9px 6px;font-size:14px}
+#certIss .ci-tbl td{border-top:1px solid #e5e7eb;padding:8px 6px;text-align:center;vertical-align:middle}
+#certIss .ci-tbl td.nm{font-weight:800}
+#certIss .ci-sig{height:34px;max-width:120px;object-fit:contain;background:#fff;display:block;margin:0 auto}
+#certIss .ci-btn{border:0;border-radius:9px;padding:9px 12px;font-size:15px;font-weight:800;cursor:pointer;background:#0f766e;color:#fff;white-space:nowrap}
+#certIss .ci-btn.undo{background:#e2e8f0;color:#334155;font-size:13px;padding:7px 9px}
+#certIss .ci-btn[disabled]{opacity:.5;cursor:default}
+#certIss .ci-msg{background:#fff;border-radius:12px;padding:22px;text-align:center;color:#64748b;font-size:16px}
+@media (max-width:560px){#certIss .ci-tbl{font-size:13px}#certIss .ci-tbl th,#certIss .ci-tbl td{padding:7px 3px}#certIss .ci-sig{height:26px;max-width:76px}#certIss .ci-btn{padding:8px 8px;font-size:13px}}
+</style>
+<div id="certIss" class="hidden"><div class="ci-top"><button class="ci-back" onclick="certIssClose()">◀ 뒤로</button><div class="ci-ttl">📜 자격증 교부대장</div><button class="ci-print" onclick="certIssPrint()">🖨 인쇄</button></div><div class="ci-wrap" id="certIssBody"></div></div>
+<script>
+/* 자격증 교부대장: 관리자가 「수령완료」를 누르면 그 학생이 등록해 둔 서명을 자동으로 넣어 저장(cert_issue/{회원문서ID}, 관리자만 읽고 씀). A4 한 장에 40명 인쇄. */
+(function(){
+  'use strict';
+  var COL='cert_issue', WONJU='고려요양보호사교육원 원주점', PER=40;
+  var st={inst:'',cohort:'58',users:[],recs:{},busy:{},ticket:0,err:''};
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function isAdmin(){return !!(window.SUPER_USER||window.ADMIN_USER);}
+  function db(){return window._FB&&window._FB.db;}
+  function digits(v){return String(v==null?'':v).replace(/[^0-9]/g,'');}
+  function cohortOf(v){var d=digits(v);return d?String(Number(d)):'';}
+  function b6(v){var d=digits(v);return d.length>=6?d.slice(-6):d;}
+  function udoc(u){return (String(u['기관명']||'')+'__'+String(u['기수']||'')+'__'+String(u.name||'')+'__'+String(u.birth||'')).replace(/[\/.]/g,'_');}
+  function today(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+  function dot(s){return String(s||'').replace(/-/g,'.');}
+  function insts(){
+    var out=[];function add(x){x=String(x||'').trim();if(x&&out.indexOf(x)<0)out.push(x);}
+    if(window.ADMIN_USER&&!window.SUPER_USER){add(window.ADMIN_USER['기관명']);return out;}
+    add(WONJU);
+    try{(typeof getAdmins==='function'?getAdmins():[]).forEach(function(a){add(a['기관명']);});}catch(e){}
+    return out;
+  }
+  function byName(a,b){return String(a.name||'').localeCompare(String(b.name||''),'ko')||b6(a.birth).localeCompare(b6(b.birth));}
+  function list(){return st.users.filter(function(u){return cohortOf(u['기수'])===st.cohort;}).sort(byName);}
+  function cohorts(){var m={};st.users.forEach(function(u){var c=cohortOf(u['기수']);if(c&&c!=='0')m[c]=1;});return Object.keys(m).sort(function(a,b){return Number(b)-Number(a);});}
+  async function load(){
+    var t=++st.ticket; st.err=''; render('불러오는 중…');
+    try{
+      await window._FB.authReady;
+      var us=await db().collection('users').where('기관명','==',st.inst).get();
+      if(t!==st.ticket)return;
+      st.users=[];us.forEach(function(d){var v=d.data()||{};if(v.name&&v.birth){v.__id=d.id;st.users.push(v);}});
+      var cs=cohorts(); if(cs.length&&cs.indexOf(st.cohort)<0) st.cohort=cs.indexOf('58')>=0?'58':cs[0];
+      var rs=await db().collection(COL).where('기관명','==',st.inst).get();
+      if(t!==st.ticket)return;
+      st.recs={};rs.forEach(function(d){st.recs[d.id]=d.data()||{};});
+      render();
+    }catch(e){ if(t!==st.ticket)return; st.err=(e&&e.code==='permission-denied')?'관리자 로그인이 필요합니다. 로그아웃 후 다시 로그인해 주세요.':'불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'; render(); }
+  }
+  function render(msg){
+    var el=document.getElementById('certIssBody'); if(!el)return;
+    if(msg){el.innerHTML='<div class="ci-msg">'+esc(msg)+'</div>';return;}
+    if(st.err){el.innerHTML='<div class="ci-msg">'+esc(st.err)+'</div>';return;}
+    var is=insts(), cs=cohorts(), rows=list(), done=rows.filter(function(u){return !!st.recs[u.__id];}).length;
+    var h='<div class="ci-bar">';
+    if(is.length>1){h+='<select onchange="certIssSetInst(this.value)">'+is.map(function(x){return '<option'+(x===st.inst?' selected':'')+'>'+esc(x)+'</option>';}).join('')+'</select>';}
+    else h+='<b>'+esc(st.inst)+'</b>';
+    h+='<select onchange="certIssSetCohort(this.value)">'+(cs.length?cs:[st.cohort]).map(function(c){return '<option value="'+esc(c)+'"'+(c===st.cohort?' selected':'')+'>'+esc(c)+'기</option>';}).join('')+'</select></div>';
+    h+='<div class="ci-sum">'+esc(st.cohort)+'기 자격증 수령 '+done+' / '+rows.length+'명<small>「수령완료」를 누르면 그 학생이 등록해 둔 서명이 자동으로 들어갑니다.</small></div>';
+    if(!rows.length){el.innerHTML=h+'<div class="ci-msg">이 기수의 회원이 없습니다.</div>';return;}
+    h+='<table class="ci-tbl"><thead><tr><th>연번</th><th>성명</th><th>생년월일</th><th>교부일자</th><th>서명</th><th></th></tr></thead><tbody>';
+    rows.forEach(function(u,i){
+      var r=st.recs[u.__id], id=esc(u.__id), busy=!!st.busy[u.__id];
+      h+='<tr><td>'+(i+1)+'</td><td class="nm">'+esc(u.name)+'</td><td>'+esc(b6(u.birth))+'</td><td>'+(r?esc(dot(r['교부일자'])):'')+'</td><td>'+(r&&r.sign?'<img class="ci-sig" alt="서명" src="'+esc(r.sign)+'">':'')+'</td><td>'+
+        (r?'<button class="ci-btn undo" data-id="'+id+'" onclick="certIssUndo(this.dataset.id)"'+(busy?' disabled':'')+'>취소</button>'
+          :'<button class="ci-btn" data-id="'+id+'" onclick="certIssDone(this.dataset.id)"'+(busy?' disabled':'')+'>'+(busy?'저장 중…':'수령완료')+'</button>')+'</td></tr>';
+    });
+    el.innerHTML=h+'</tbody></table>';
+  }
+  function findUser(id){for(var i=0;i<st.users.length;i++)if(st.users[i].__id===id)return st.users[i];return null;}
+  window.certIssDone=async function(id){
+    var u=findUser(id); if(!u||st.busy[id]||st.recs[id])return;
+    if(!confirm(u.name+' 님 자격증 수령완료로 기록할까요?\n등록된 서명이 자동으로 들어갑니다.'))return;
+    st.busy[id]=1; render();
+    try{
+      var sigs=window.CBT_SIGNATURES.create({db:db,getUser:function(){return u;},storage:null});
+      var r=await sigs.load(u);
+      if(!r||r.status!=='found'||!r.sign){ delete st.busy[id]; render(); alert(u.name+' 님은 등록된 서명이 없습니다.\n학생 휴대폰에서 서명을 먼저 등록한 뒤 다시 눌러 주세요.'); return; }
+      var rec={'성명':String(u.name),'생년월일':b6(u.birth),'기관명':String(u['기관명']||st.inst),'기수':cohortOf(u['기수']),'교부일자':today(),at:Date.now(),
+        by:String((window.SUPER_USER&&'슈퍼')||(window.ADMIN_USER&&window.ADMIN_USER.id)||''),sign:r.sign,signSource:String(r.source||''),udoc:id};
+      await db().collection(COL).doc(id).set(rec);
+      st.recs[id]=rec;
+    }catch(e){ alert('저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'+(e&&e.code==='permission-denied'?'\n(관리자 로그인을 다시 해 주세요)':'')); }
+    delete st.busy[id]; render();
+  };
+  window.certIssUndo=async function(id){
+    var u=findUser(id); if(!u||st.busy[id]||!st.recs[id])return;
+    if(!confirm(u.name+' 님 수령 기록을 지울까요?'))return;
+    st.busy[id]=1; render();
+    try{ await db().collection(COL).doc(id).delete(); delete st.recs[id]; }
+    catch(e){ alert('지우지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); }
+    delete st.busy[id]; render();
+  };
+  window.certIssSetInst=function(v){st.inst=v;st.cohort='58';load();};
+  window.certIssSetCohort=function(v){st.cohort=String(v);render();};
+  window.certIssHtml=function(){
+    var rows=list(), pages=[], n=Math.max(1,Math.ceil(rows.length/PER));
+    for(var p=0;p<n;p++){
+      var part=rows.slice(p*PER,(p+1)*PER), tr='';
+      for(var i=0;i<PER;i++){
+        var u=part[i], r=u&&st.recs[u.__id];
+        tr+=u?'<tr><td>'+(p*PER+i+1)+'</td><td>'+esc(u.name)+'</td><td>'+esc(b6(u.birth))+'</td><td>'+(r?esc(dot(r['교부일자'])):'')+'</td><td>'+(r&&r.sign?'<img alt="" src="'+esc(r.sign)+'">':'')+'</td></tr>'
+              :'<tr><td></td><td></td><td></td><td></td><td></td></tr>';
+      }
+      pages.push('<section class="pg"><h1>자격증 교부대장</h1><div class="sub">'+esc(st.inst)+' '+esc(st.cohort)+'기'+(n>1?' ('+(p+1)+'/'+n+')':'')+'</div><table><colgroup><col style="width:9%"><col style="width:20%"><col style="width:20%"><col style="width:24%"><col style="width:27%"></colgroup><thead><tr><th>연번</th><th>성명</th><th>생년월일</th><th>교부일자</th><th>서명</th></tr></thead><tbody>'+tr+'</tbody></table></section>');
+    }
+    var css='@page{size:A4 portrait;margin:10mm 12mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#000;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+      '.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}'+
+      'h1{margin:0 0 1mm;font-size:18pt;text-align:center;letter-spacing:2mm}.sub{font-size:9pt;text-align:right;margin:0 0 1.5mm}'+
+      'table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:.3mm solid #000;text-align:center;vertical-align:middle;font-size:10.5pt;padding:0 1mm;height:6.2mm;overflow:hidden;white-space:nowrap}'+
+      'th{background:#e6e6e6;height:7mm;font-weight:700}td img{display:block;margin:0 auto;max-height:4.8mm;max-width:92%;mix-blend-mode:multiply}'+
+      '@media screen{body{background:#e8e8e8}.pg{width:186mm;margin:6mm auto;padding:4mm;background:#fff;box-shadow:0 1px 6px #aaa}}';
+    return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>자격증 교부대장 '+esc(st.cohort)+'기</title><style>'+css+'</style></head><body>'+pages.join('')+'</body></html>';
+  };
+  window.certIssPrint=function(){
+    if(!isAdmin()||!list().length){alert('인쇄할 명단이 없습니다.');return;}
+    var old=document.getElementById('certIssFrame'); if(old)old.remove();
+    var f=document.createElement('iframe'); f.id='certIssFrame';
+    f.style.cssText='position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+    f.onload=function(){
+      var w=f.contentWindow, imgs=[].slice.call(f.contentDocument.images);
+      Promise.all(imgs.map(function(im){return im.complete?0:new Promise(function(r){im.onload=im.onerror=r;});})).then(function(){
+        try{w.focus();w.print();}catch(e){alert('인쇄를 시작할 수 없습니다.');}
+      });
+    };
+    document.body.appendChild(f); f.srcdoc=window.certIssHtml();
+  };
+  window.certIssOpen=function(){
+    if(!isAdmin()){alert('관리자만 이용할 수 있습니다.');return;}
+    var is=insts(); st.inst=st.inst&&is.indexOf(st.inst)>=0?st.inst:(is[0]||WONJU); st.cohort='58'; st.busy={};
+    var el=document.getElementById('certIss'); if(el)el.classList.remove('hidden');
+    try{history.pushState({certIss:1},'','#certIss');}catch(e){}
+    load();
+  };
+  window.certIssClose=function(){++st.ticket;var el=document.getElementById('certIss');if(el)el.classList.add('hidden');};
+})();
+</script>
+<!-- cert-issue:end -->
+
 <!-- att-news:start -->
 <script>
 window.ATT_NEWS_URL="https://attendance-7uvx545nia-du.a.run.app";
