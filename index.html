@@ -24260,10 +24260,12 @@ window.ATT_NEWS_URL="https://attendance-7uvx545nia-du.a.run.app";
 window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 화면에서 「그룹 가입」을 누릅니다(한 번만).", "href": "https://groups.google.com/g/koryo-attendance"}, {"t": "② 테스터 되기", "s": "「테스터 되기」를 누릅니다(한 번만).", "href": "https://play.google.com/apps/testing/kr.koryocare.attendance"}, {"t": "③ 플레이 스토어에서 설치", "s": "「설치」를 누른 뒤 「열기」를 누릅니다.", "href": "https://play.google.com/store/apps/details?id=kr.koryocare.attendance"}];
 </script>
 <script>
-/* K앱 「출석하러 가기」 → 전자출결 앱 열기.
+/* K앱 「출석하러 가기」 → 전자출결 앱 열기 (2026-12-21: K앱 로그인 연동).
    안드로이드(크롬·홈 화면 K앱): 플레이 스토어 판 전자출결 앱을 연다. 링크를 받는 판이면 바로 열리고,
    아니면 크롬이 플레이 스토어의 이 앱 화면으로 보내 주므로 「열기」를 누르면 된다. 처음 설치 순서도 함께 보여 준다.
-   출결 앱 안(window.AttAndroid)·아이폰은 출결 화면 주소로 바로 간다. */
+   이때 K앱 로그인으로 받은 1회용 확인표(10분·한 번만)를 함께 넘겨, 출결 앱이 이름·생년월일을 묻지 않고 시작한다.
+   아이폰은 확인표를 붙여 사파리에서 출결 화면을 연다. 컴퓨터와 출결 앱 안(window.AttAndroid)은 확인표 없이 간다
+   (컴퓨터가 출석용 기기로 등록되지 않게). 확인표를 못 받으면 예전처럼 확인표 없이 연다. */
 (function () {
   'use strict';
   const base = String(window.ATT_NEWS_URL || '').replace(/\/+$/, '');
@@ -24271,17 +24273,25 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
   const goPaths = ['sayu', 'ot', 'practice', 'todo', 'timetable'];
   const ua = navigator.userAgent || '';
   const android = /Android/.test(ua);
-  function webURL(go) { return base + '/' + (goPaths.includes(go) ? '#go=' + go : ''); }
+  const iphone = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const KT = /^[0-9a-f]{64}$/;
+  function parts(go, kt) { const p = []; if (goPaths.includes(go)) p.push('go=' + go); if (kt && KT.test(kt)) p.push('kt=' + kt); return p.join('&'); }
+  function webURL(go, kt) { const p = parts(go, kt); return base + '/' + (p ? '#' + p : ''); }
+  function appIntent(go, kt) { const p = parts(go, kt); return 'intent://open/' + (p ? '?' + p : '') + '#Intent;scheme=koryoattendance;package=' + PKG + ';end'; }
+  function ticket() { try { return typeof window.attKappTicket === 'function' ? Promise.resolve(window.attKappTicket()).catch(() => null) : Promise.resolve(null); } catch (e) { return Promise.resolve(null); } }
   function el(kind, text) { const e = document.createElement(kind); if (text != null) e.textContent = text; return e; }
-  function appIntent(go) { return 'intent://open/' + (goPaths.includes(go) ? '?go=' + go : '') + '#Intent;scheme=koryoattendance;package=' + PKG + ';end'; }
   function steps() { const s = window.ATT_ANDROID_STEPS; return Array.isArray(s) ? s.filter((x) => x && typeof x.t === 'string' && typeof x.href === 'string' && /^https:\/\//i.test(x.href)).slice(0, 5) : []; }
   const BTN = 'box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;width:100%;min-height:52px;margin:8px 0;padding:8px;border-radius:10px;font:inherit;text-decoration:none;cursor:pointer;';
+  let stopFresh = null;
   function panel(go, installOnly) {
     const previous = document.getElementById('att-app-choice'); if (previous) previous.remove();
+    if (stopFresh) stopFresh();
     const box = el('section'); box.id = 'att-app-choice'; box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', '출결 앱 열기');
     box.style.cssText = 'position:fixed;z-index:2147483001;inset:4% 4% auto;max-height:92%;overflow:auto;max-width:440px;margin:auto;padding:20px;border:2px solid #0f766e;border-radius:16px;background:white;color:#142923;font:18px/1.5 sans-serif;box-shadow:0 4px 22px #0004;text-align:left';
     let primary = null;
+    let alive = true, seq = 0, timer = null, onVis = null;
+    const close = () => { if (stopFresh) stopFresh(); box.remove(); };
     const button = (text, href, click, strong) => {
       const b = el(href ? 'a' : 'button', text);
       b.style.cssText = BTN + (strong ? 'background:#0f766e;color:#fff;border:0;font-weight:700;font-size:20px' : 'background:#f0f8f6;color:#07554b;border:1px solid #0f766e');
@@ -24289,9 +24299,10 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
       box.appendChild(b); if (!primary) primary = b; return b;
     };
     box.appendChild(el('h2', installOnly ? '전자출결 앱 설치' : '출결 앱 열기')).style.cssText = 'margin:0 0 6px;font-size:22px;color:#0f766e';
+    let openBtn = null;
     if (!installOnly) {
       box.appendChild(el('p', '아래 단추를 누르세요. 플레이 스토어 화면이 나오면 「열기」를 누르면 됩니다.')).style.margin = '0 0 4px';
-      button('📲 출결 앱 열기', appIntent(go), null, true);
+      openBtn = button('📲 출결 앱 열기', appIntent(go), null, true);
     }
     const list = steps();
     if (list.length) {
@@ -24304,17 +24315,77 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
         if (x.s) { const s = li.appendChild(el('div', x.s)); s.style.cssText = 'font-size:14px;color:#4b5563;margin:2px 4px 0'; }
         if (!primary) primary = a;
       });
+      const tip = box.appendChild(el('p', installOnly
+        ? '설치가 끝나면 K앱 첫 화면에서 「출석하러 가기」를 누르세요. 이름과 생년월일을 다시 넣지 않아도 됩니다.'
+        : '설치가 끝나면 이 화면으로 돌아와 맨 위 「📲 출결 앱 열기」를 누르세요. 이름과 생년월일을 다시 넣지 않아도 됩니다.'));
+      tip.style.cssText = 'margin:12px 2px 0;font-size:16px;color:#07554b;font-weight:700';
     } else {
       const apk = window.ATT_ANDROID_INSTALL_URL;
       if (typeof apk === 'string' && /^https:\/\//i.test(apk)) button('출결 앱 설치하기', apk);
       else box.appendChild(el('p', '앱이 없으면 교육원에 설치를 부탁해 주세요.'));
     }
-    button('닫기', null, () => box.remove());
+    button('닫기', null, close);
+    // 확인표(10분·한 번만 쓰임): 창을 열 때 받고, 플레이 스토어·출결 앱에서 돌아왔을 때와 8분마다 새로 받는다.
+    if (openBtn) {
+      const fresh = () => { if (!alive) return; const n = ++seq; ticket().then((kt) => { if (alive && n === seq && kt && KT.test(kt)) openBtn.href = appIntent(go, kt); }); };
+      onVis = () => { if (!document.hidden) fresh(); };
+      timer = setInterval(fresh, 8 * 60 * 1000);
+      document.addEventListener('visibilitychange', onVis);
+      stopFresh = () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', onVis); stopFresh = null; };
+      fresh();
+    }
     document.body.appendChild(box); if (primary) primary.focus();
   }
+  // 아이폰: 비콘은 '사파리 본체'에서만 읽을 수 있다(홈 화면 K앱·카카오톡·크롬 안에서는 도우미가 붙지 않는다).
+  //  - 사파리에서 K앱을 쓰면 그 자리에서 출결 화면으로 간다.
+  //  - 홈 화면 K앱 등에서는 사파리로 여는 단추를 보여 준다. 블루투스 도우미 설치·켜기는 출결 화면이 이어서 안내한다.
+  //  - iOS 17 이하는 도우미를 쓸 수 없어 Bluefy 앱으로 연다.
+  const standalone = navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const iosVer = Number((/ OS (\d+)[_\d]* like Mac/.exec(ua) || [])[1] || 0);
+  const plainSafari = !standalone && /Version\/[\d.]+.*Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPT\/|KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);
+  const oldIos = iosVer > 0 && iosVer < 18;
+  function iosPanel(go) {
+    const previous = document.getElementById('att-app-choice'); if (previous) previous.remove();
+    if (stopFresh) stopFresh();
+    const box = el('section'); box.id = 'att-app-choice'; box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', '출석 화면 열기');
+    box.style.cssText = 'position:fixed;z-index:2147483001;inset:4% 4% auto;max-height:92%;overflow:auto;max-width:440px;margin:auto;padding:20px;border:2px solid #0f766e;border-radius:16px;background:white;color:#142923;font:18px/1.5 sans-serif;box-shadow:0 4px 22px #0004;text-align:left';
+    const link = (text, href, strong) => { const x = box.appendChild(el('a', text)); x.href = href; x.style.cssText = BTN + (strong ? 'background:#0f766e;color:#fff;border:0;font-weight:700;font-size:20px' : 'background:#f0f8f6;color:#07554b;border:1px solid #0f766e'); return x; };
+    const p = (text) => { box.appendChild(el('p', text)).style.margin = '6px 0'; };
+    box.appendChild(el('h2', '출석 화면 열기')).style.cssText = 'margin:0 0 6px;font-size:22px;color:#0f766e';
+    let first;
+    if (oldIos) {
+      p('이 아이폰은 Bluefy 앱으로 출석합니다. 처음이면 먼저 설치하세요.');
+      first = link('① Bluefy 설치하기 (무료)', 'https://apps.apple.com/kr/app/bluefy-web-ble-browser/id1492822055');
+      link('② Bluefy로 출석 화면 열기', 'bluefy://open?url=' + base.replace(/^https:\/\//, '') + '/', true);
+      p('Bluefy에서는 처음 한 번 이름과 생년월일을 넣어 주세요.');
+    } else {
+      p('아래 단추를 누르면 사파리에서 출석 화면이 열립니다. 이름과 생년월일은 다시 넣지 않아도 됩니다.');
+      first = link('📲 사파리로 출석 화면 열기', 'x-safari-' + webURL(go), true);
+      const plain = link('안 열리면 여기를 누르세요', webURL(go));
+      plain.target = '_blank'; plain.rel = 'noopener';
+      let alive = true, seq = 0;
+      const fresh = () => { if (!alive) return; const n = ++seq; ticket().then((kt) => { if (alive && n === seq && kt && KT.test(kt)) { first.href = 'x-safari-' + webURL(go, kt); plain.href = webURL(go, kt); } }); };
+      const onVis = () => { if (!document.hidden) fresh(); };
+      const timer = setInterval(fresh, 8 * 60 * 1000); document.addEventListener('visibilitychange', onVis);
+      stopFresh = () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', onVis); stopFresh = null; };
+      fresh();
+    }
+    const c = box.appendChild(el('button', '닫기')); c.type = 'button'; c.style.cssText = BTN + 'background:#f0f8f6;color:#07554b;border:1px solid #0f766e';
+    c.onclick = () => { if (stopFresh) stopFresh(); box.remove(); };
+    document.body.appendChild(box); first.focus();
+  }
+  let opening = false;
   window.attOpenAttendance = function (go) {
     if (android && !window.AttAndroid) { panel(go, false); return; }
-    location.assign(webURL(go));
+    if (!iphone || window.AttAndroid) { location.assign(webURL(go)); return; } // 컴퓨터·출결 앱 안: 확인표 없이
+    if (!plainSafari || oldIos) { iosPanel(go); return; }
+    if (opening) return; opening = true;
+    const note = el('div', '출결 화면을 여는 중입니다…'); note.setAttribute('role', 'status');
+    note.style.cssText = 'position:fixed;z-index:2147483001;left:50%;bottom:24px;transform:translateX(-50%);padding:12px 18px;border-radius:12px;background:#0f766e;color:#fff;font:17px/1.4 sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+    document.body.appendChild(note);
+    ticket().then((kt) => { location.assign(webURL(go, kt)); }, () => { location.assign(webURL(go)); })
+      .then(() => { setTimeout(() => { opening = false; note.remove(); }, 4000); });
   };
   if (location.hash === '#attandroid' && android) {
     history.replaceState(history.state, '', location.pathname + location.search); panel('', true);
@@ -24458,6 +24529,19 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
   var orig = window.showModeSelect;
   if (typeof orig === 'function') window.showModeSelect = function () { var r = orig.apply(this, arguments); setTimeout(function () { check(false); }, 400); return r; };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { check(true); }, 400); });
+  // 「출석하러 가기」용 1회용 확인표(10분·한 번만): K앱 로그인 토큰과 로그인 정보를 보내고 확인표만 받는다.
+  // 못 받으면 null → 출결 앱이 예전처럼 이름·생년월일로 시작한다. 관리자·손님은 받지 않는다.
+  window.attKappTicket = function () {
+    var w = who(); if (!w) return Promise.resolve(null);
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 6000);
+    return token().then(function (tk) {
+      if (!tk) return null;
+      return fetch(ATT + '/api/kapp/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: tk, who: w }), signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { return d && /^[0-9a-f]{64}$/.test(String(d.ticket || '')) ? d.ticket : null; });
+    }).catch(function () { return null; }).then(function (t) { clearTimeout(timer); return t; });
+  };
   window.attNewsCheck = check;
   setTimeout(function () { check(false); }, 1500);
 })();
