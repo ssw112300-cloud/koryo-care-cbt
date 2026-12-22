@@ -24420,6 +24420,27 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
   };
   window.attCloseInstall = function () { const b = document.getElementById('att-app-choice'); if (b && /받기|준비/.test(b.getAttribute('aria-label') || '')) close(); };
   window.attHandset = android ? 'android' : iphone ? 'iphone' : '';
+  // 새 판이 뒤에서 다 준비되면 첫 화면에 가만히 있을 때 한 번 새로 연다(두 번 열지 않아도 바뀐 화면이 보이게).
+  // 시험·글쓰기를 하는 중이거나 다른 창이 떠 있으면 하지 않고, 첫 화면으로 돌아왔을 때 한다. 로그인은 그대로다.
+  (function () {
+    const sw = navigator.serviceWorker; if (!sw || !sw.controller) return; // 처음 들어온 사람은 이미 새 판이다
+    let ready = false;
+    function atHome() {
+      const ms = document.getElementById('modeSelect'); if (!ms || ms.classList.contains('hidden') || document.hidden) return false;
+      try { if (typeof EXAM_RUN !== 'undefined' && EXAM_RUN && EXAM_RUN.active) return false; } catch (e) { return false; }
+      if (window._loginBusy || Array.prototype.some.call(document.querySelectorAll('[aria-modal="true"]'), (e) => e.getClientRects().length > 0)) return false;
+      const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
+      const x = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return !!x && ms.contains(x); // 다른 화면이 덮고 있지 않을 때만
+    }
+    function renew() {
+      if (!ready || !atHome()) return;
+      try { if (Date.now() - Number(sessionStorage.getItem('attRenew') || 0) < 120000) return; sessionStorage.setItem('attRenew', String(Date.now())); } catch (e) { return; }
+      ready = false; note('새 화면으로 바꾸는 중입니다…'); setTimeout(() => location.reload(), 500);
+    }
+    sw.addEventListener('controllerchange', () => { ready = true; setTimeout(renew, 1200); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(renew, 900); });
+    window.attRenew = renew; // 첫 화면으로 돌아올 때 부른다
+  })();
   if (location.hash === '#attandroid' && android) { history.replaceState(history.state, '', location.pathname + location.search); panel('', false, true); }
 })();
 </script>
@@ -24574,7 +24595,7 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
   }
   // K앱 첫 화면이 열릴 때마다, 그리고 출결 앱에서 돌아왔을 때(화면이 다시 보일 때) 새로 묻는다
   var orig = window.showModeSelect;
-  if (typeof orig === 'function') window.showModeSelect = function () { var r = orig.apply(this, arguments); setTimeout(function () { check(false); }, 400); return r; };
+  if (typeof orig === 'function') window.showModeSelect = function () { var r = orig.apply(this, arguments); setTimeout(function () { check(false); }, 400); if (window.attRenew) setTimeout(window.attRenew, 1500); return r; };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { check(true); }, 400); });
   // 「출석하러 가기」용 1회용 확인표(10분·한 번만): K앱 로그인 토큰과 로그인 정보를 보내고 확인표와 이어받기 표시만 받는다.
   // 못 받으면 null → 출결 앱이 예전처럼 이름·생년월일로 시작한다. 관리자·손님은 받지 않는다.
