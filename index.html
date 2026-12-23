@@ -24260,7 +24260,7 @@ window.ATT_NEWS_URL="https://attendance-7uvx545nia-du.a.run.app";
 window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 화면에서 「그룹 가입」을 누릅니다(한 번만).", "href": "https://groups.google.com/g/koryo-attendance"}, {"t": "② 테스터 되기", "s": "「테스터 되기」를 누릅니다(한 번만).", "href": "https://play.google.com/apps/testing/kr.koryocare.attendance"}, {"t": "③ 플레이 스토어에서 설치", "s": "「설치」를 누른 뒤 「열기」를 누릅니다.", "href": "https://play.google.com/store/apps/details?id=kr.koryocare.attendance"}];
 </script>
 <script>
-/* K앱 「출석하러 가기」 · 「출결 앱 받기」 (2026-12-23: 처음이면 K앱에 들어오자마자 받기 안내, 받은 뒤에는 이름을 넣지 않고 로그인)
+/* K앱 「출석하러 가기」 · 「출결 앱 받기」 (2026-12-23: 처음이면 K앱에 들어오자마자 받기 안내, 받은 뒤에는 이름을 넣지 않고 로그인. 앱 0.3.2부터는 설치 주소에 붙인 확인표를 앱이 받아 그대로 로그인)
    안드로이드: 처음(출석용 휴대전화를 아직 등록하지 않음) → 받기 순서를 차례로 보여 준다. 등록한 뒤에는 누르면 바로 출결 앱이 열린다.
      K앱 로그인으로 받은 1회용 확인표(10분·한 번만)를 함께 넘긴다. 확인표를 주소로 못 받는 앱(0.3.1까지)은
      「방금 이 휴대전화에서 눌렀다」는 것을 출결 서버에 알려 두면, 출결 앱이 열리면서 서버에 물어 이어받는다.
@@ -24280,7 +24280,7 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
   // go: 0.3.1까지가 읽는 값(처음이면 서버가 준 이어받기 표시), w: 정말 가려던 화면(0.3.2부터), kt: 확인표(0.3.2부터)
   function appIntent(go, t) {
     const p = []; const g = (t && t.hint) || okGo(go); if (g) p.push('go=' + g); if (t) { p.push('w=' + (okGo(go) || 'home')); p.push('kt=' + t.kt); }
-    return 'intent://open/' + (p.length ? '?' + p.join('&') : '') + '#Intent;scheme=koryoattendance;package=' + PKG + ';end';
+    return 'intent://open/' + (p.length ? '?' + p.join('&') : '') + '#Intent;scheme=koryoattendance;package=' + PKG + (t ? ';S.market_referrer=' + encodeURIComponent('kt=' + t.kt) : '') + ';end'; // 앱이 없어 플레이 스토어로 가면 확인표를 설치 꼬리표로 넘긴다
   }
   function ticket() {
     try {
@@ -24340,7 +24340,8 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
   // 안드로이드. first: 처음이라 받기 순서를 차례로 보여 준다 / installOnly: 받기 순서만
   function panel(go, first, installOnly, later) {
     askFacts(); const list = steps(); const box = sheet(first || installOnly ? '전자출결 앱 받기' : '출결 앱 열기'); let cur = null, openBtn = null;
-    const setOpen = (t) => { cur = t; if (openBtn) openBtn.href = appIntent(go, t); };
+    // 플레이 스토어 설치 주소에 확인표를 붙인다(referrer). 받은 앱(0.3.2부터)이 처음 열릴 때 스토어에서 이것을 받아 이름을 넣지 않고 로그인한다
+    const store = { a: null, href: '' }; const setOpen = (t) => { cur = t; if (openBtn) openBtn.href = appIntent(go, t); if (store.a) store.a.href = store.href + '&referrer=' + encodeURIComponent('kt=' + t.kt); };
     const addOpen = (css) => { openBtn = button(box, '📲 출결 앱 열기', appIntent(go, cur), css, () => { tap('open', cur, go); }); return openBtn; };
     if (first || installOnly) para(box, '처음 한 번만 하면 됩니다. 초록색 단추부터 차례로 누르세요.');
     else { para(box, '아래 단추를 누르세요. 플레이 스토어 화면이 나오면 「열기」를 누르면 됩니다.'); addOpen(STRONG); }
@@ -24353,7 +24354,7 @@ window.ATT_ANDROID_STEPS=[{"t": "① 구글 그룹 가입하기", "s": "열린 �
         if (openBtn && first) openBtn.style.cssText = BTN + (next < 0 ? STRONG : SOFT);
       };
       list.forEach((x, i) => {
-        const li = ol.appendChild(el('li')); li.style.margin = '8px 0'; const a = li.appendChild(el('a', x.t)); const c = inChrome(x.href); a.href = c || x.href; if (!c) { a.target = '_blank'; a.rel = 'noopener'; } rows.push(a);
+        const li = ol.appendChild(el('li')); li.style.margin = '8px 0'; const a = li.appendChild(el('a', x.t)); const c = inChrome(x.href); a.href = c || x.href; if (!c) { a.target = '_blank'; a.rel = 'noopener'; } rows.push(a); if (/^https:\/\/play\.google\.com\/store\/apps\/details\?id=/.test(x.href)) { store.a = a; store.href = x.href; }
         a.onclick = () => { if (i === list.length - 1) tap('install', cur, go); setTimeout(() => { const did = saved.get('attSteps') || {}; did[i + 1] = Date.now(); saved.set('attSteps', did); paint(); }, 600); };
         if (x.s) li.appendChild(el('div', x.s + (c ? ' 크롬으로 열립니다.' : ''))).style.cssText = 'font-size:15px;color:#4b5563;margin:2px 4px 0';
       });
