@@ -24995,7 +24995,7 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
     if(_st.sign){
       h+='<div style="font-size:17px;color:#166534;margin-bottom:6px">✔ 서명이 들어갔습니다. 아래 「동의하고 저장하기」를 눌러 주세요.</div>'
         +'<img class="o59-signimg" src="'+_st.sign+'" alt="서명">'
-        +'<div class="o59-btnrow"><button class="o59-btn sec" onclick="ori59Resign()">서명 다시 하기</button></div>';
+        +'<div class="o59-btnrow"><span>서명 제출 완료</span></div>';
     }else{
       h+='<div style="font-size:18px;color:#b45309;margin-bottom:10px">아래 칸에 직접 서명해 주세요.</div><canvas class="o59-canv" id="ori59Canv" style="width:100%;height:150px;touch-action:none;background:white;border:2px solid #94a3b8;border-radius:10px"></canvas><div class="o59-btnrow"><button class="o59-btn sec" onclick="ori59ClearSign()">지우기</button></div>';
     }
@@ -25315,6 +25315,24 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
 window.addEventListener('popstate',function(){for(const id of ['tt59','ori59Page','ori59Admin']){let e=document.getElementById(id);if(e&&!e.classList.contains('hidden')&&location.hash!=='#'+id)e.classList.add('hidden');}});
 </script>
 
+<style>[data-ori59-admin][hidden]{display:none!important}</style>
+<script>
+(function(){
+  function update(){
+    const existing=document.querySelectorAll('[data-ori42-admin]');
+    existing.forEach(anchor=>{
+      if(!anchor.parentElement||anchor.dataset.ori59Added)return;
+      anchor.dataset.ori59Added='1';
+      for(const [label,fn] of [['원주 59기 시간표',()=>tt59Open()],['원주 59기 오리엔테이션',()=>ori59Open()],['원주 59기 서명 조회',()=>ori59AdminOpen()]]){
+        const btn=document.createElement('button');btn.type='button';btn.className=anchor.className;btn.dataset.ori59Admin='1';btn.hidden=true;btn.textContent=label;btn.onclick=fn;anchor.insertAdjacentElement('afterend',btn);
+      }
+    });
+    const allowed=!!window.SUPER_USER||!!(window.ADMIN_USER&&window.C59.institution(window.ADMIN_USER));
+    document.querySelectorAll('[data-ori59-admin]').forEach(b=>{b.hidden=!allowed;});
+  }
+  update();setInterval(update,700);
+})();
+</script>
 <!-- KAPP_WONJU_59_END -->
 </body>
 </html>
