@@ -1,5 +1,5 @@
 ﻿// K·CBT Service Worker — 진짜 오프라인 시험 가능 (그림문제 포함 전체 캐싱)
-const CACHE = 'koryo-cbt-v458-privacy1-k42-mobilebook-att1-pwh1-cert2-ori42a-tt59-att12';   // 강의 대본 전부 새로 씀(Claude)·교육원 AI 음성은 파일이 있는 장만 재생
+const CACHE = 'koryo-cbt-v458-privacy1-k42-mobilebook-att1-pwh1-cert2-ori42a-tt59-att13';   // 강의 대본 전부 새로 씀(Claude)·교육원 AI 음성은 파일이 있는 장만 재생
 
 // 핵심 파일 (즉시 캐시)
 const CORE_ASSETS = ['./', './index.html', './manifest.json', '../kapp27/m27.js?v=9e0fc71c339c', '../kapp27/lec27/l27.js?v=e85572cf52', '../kapp27/lec27/l27.css?v=e85572cf52', '../kapp27/word27/w27.js?v=68071622f0', '../kapp27/word27/w27.css?v=68071622f0', '../kapp27/g27/g27.js?v=a378baf7ba', '../kapp27/g27/g27.css?v=a378baf7ba', '../kapp27/tb27/tb27.js?v=72b7c4fa33', '../kapp27/tb27/tb27.css?v=72b7c4fa33'];

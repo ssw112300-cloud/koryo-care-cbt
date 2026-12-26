@@ -4525,10 +4525,14 @@ async function doLogin(){
     err.textContent = '확인 중...';
     if(!window._FB||!window._FB.db)throw new Error('로그인 연결을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
     await loginWait(window._FB.authReady,8000);
-    const docId = `${inst}__${cohort}__${name}__${birth}`.replace(/[\/\.]/g,'_');
-    // 보안 규칙용 본인 신원 기록(이 기기의 로그인 = 이 학생)
-    if(window._FB.sessFor)await loginWait(window._FB.sessFor({name:name,birth:birth,기관명:inst,기수:cohort},docId),8000);
-    const doc = await loginWait(_FB.db.collection('users').doc(docId).get(),12000);
+    let docId = '', doc = null;
+    for(const g of new Set([cohort, cohort.replace(/^0+(?=\d)/,''), /^0+$/.test(cohort)?'00':cohort])){ // 강사 00기: 관리자 화면에서 추가하면 0으로 저장된다. 앞에 0이 없는 기수는 한 번만 찾는다
+      docId = `${inst}__${g}__${name}__${birth}`.replace(/[\/\.]/g,'_');
+      // 보안 규칙용 본인 신원 기록(이 기기의 로그인 = 이 학생)
+      if(window._FB.sessFor)await loginWait(window._FB.sessFor({name:name,birth:birth,기관명:inst,기수:g},docId),8000);
+      doc = await loginWait(_FB.db.collection('users').doc(docId).get(),12000);
+      if(doc.exists)break;
+    }
     if(doc.exists){
       u = doc.data();
       if(window._FB.sessFor)await loginWait(window._FB.sessFor(u,docId),8000);
@@ -4547,7 +4551,7 @@ async function doLogin(){
     }
     // 로컬 캐시 업데이트
     const all = getAllUsers();
-    const ex = all.findIndex(x=>x.name===name&&x.birth===birth&&(x.기관명||'')===inst&&String(x.기수||'')===String(cohort));
+    const ex = all.findIndex(x=>x.name===name&&x.birth===birth&&(x.기관명||'')===inst&&(String(x.기수||'')===String(cohort)||String(x.기수||'')===String(u.기수||'')));
     if(ex<0) all.push(u); else all[ex]=u;
     setAllUsers(all);
   }catch(e){
@@ -18291,17 +18295,23 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
   function title(box) { const r = box.appendChild(el('div')); r.style.cssText = 'display:flex;align-items:center;gap:12px;margin:0 0 12px'; const i = r.appendChild(el('img')); i.src = ICON; i.alt = ''; i.width = 52; i.height = 52; i.style.cssText = 'border-radius:14px;flex:none'; r.appendChild(el('b', 'K 전자출결')).style.cssText = 'font-size:20px;color:#142923'; }
   function panel(go, first, later, missing) {
     const ago = Date.now() - gotAt(); askFacts(); if (!missing && ago < 30 * 60000) { guide(go, later); return; }
-    const again = !missing && ago < 14 * 86400000; // 며칠 전에 「예」를 눌렀지만 설치가 끝나지 않았다: 받은 파일이 없을 수 있으므로 처음부터 다시 묻는다
-    const ask = again ? '출결 앱을 다시 받으시겠습니까?' : '출결 앱을 설치하시겠습니까?'; const box = sheet(ask); title(box);
+    // 며칠 전에 「예」를 눌렀거나(깔았는지 K앱은 모른다) 열리지 않은 때: 먼저 열어 보게 하고, 없으면 그 자리에서 받는다
+    if (missing || ago < 14 * 86400000) {
+      const ask = missing ? '출결 앱이 열리지 않았나요?' : '출결 앱을 설치하셨나요?'; const box = sheet('출결 앱 설치 확인'); title(box);
+      box.appendChild(el('p', ask)).style.cssText = 'margin:0 0 6px;font-size:22px;line-height:1.35;font-weight:700';
+      para(box, missing ? '앱이 있으면 「다시 열기」를, 지우셨으면 「새로 설치하기」를 누르세요.' : '설치하셨으면 바로 여시면 됩니다. 로그인은 저절로 됩니다.', 'font-size:17px;color:#374151;margin-bottom:14px');
+      const o = openLink(box, missing ? '다시 열기' : '예 · 출결 앱 열기', go, STRONG + ';font-size:21px;min-height:62px', later, missing);
+      getLink(button(box, missing ? '새로 설치하기' : '아직이요 · 지금 설치하기', null, SOFT + ';font-weight:700'), go, () => guide(go, later, missing));
+      footer(box, false, later, missing); keepFresh((t) => { o.use(t); }); o.a.focus({ preventScroll: true }); return;
+    }
+    const ask = '출결 앱을 설치하시겠습니까?'; const box = sheet(ask); title(box);
     box.appendChild(el('p', ask)).style.cssText = 'margin:0 0 6px;font-size:22px;line-height:1.35;font-weight:700';
-    para(box, missing ? '이 휴대전화에 출결 앱이 아직 없습니다.' : again ? '지난번에 설치가 끝나지 않았습니다.' : '「출석」만 누르면 교실 비콘을 바로 찾습니다. 로그인은 저절로 됩니다.', 'font-size:17px;color:#374151;margin-bottom:14px');
+    para(box, '「출석」만 누르면 교실 비콘을 바로 찾습니다. 로그인은 저절로 됩니다.', 'font-size:17px;color:#374151;margin-bottom:14px');
     const row = box.appendChild(el('div')); row.style.cssText = 'display:flex;gap:10px';
     button(row, '아니오', null, PLAIN + ';margin:0;font-size:20px;min-height:60px', () => { close(); if (later) later(); });
     const yes = getLink(button(row, '예', null, STRONG + ';margin:0;font-size:22px;min-height:60px'), go, () => guide(go, later, missing));
-    if (!missing) { // 이미 깐 분은 바로 출결 앱을 연다(앱이 없으면 이 자리로 돌아와 다시 묻는다)
-      let cur = null; const has = button(box, '이미 설치했어요 · 출결 앱 열기', appIntent(go, null), 'background:none;border:0;color:#0f766e;text-decoration:underline;font-size:17px;min-height:46px;margin:8px 0 -8px', () => { tap('open', cur, go); });
-      keepFresh((t) => { cur = t; has.href = appIntent(go, t); });
-    }
+    // 이미 깐 분은 바로 출결 앱을 연다(앱이 없으면 이 자리로 돌아와 다시 묻는다)
+    const o = openLink(box, '이미 설치했어요 · 출결 앱 열기', go, 'background:none;border:0;color:#0f766e;text-decoration:underline;font-size:17px;min-height:46px;margin:8px 0 -8px', later, missing); keepFresh((t) => { o.use(t); });
     show(box, later, missing); yes.focus({ preventScroll: true });
   }
   // 누르면 바로 받아지는 단추(플레이 스토어로 바뀐 뒤에는 스토어가 열린다)
@@ -18316,17 +18326,60 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
     };
     return a;
   }
-  // 받는 동안과 받은 뒤: 이어서 누를 것과 「출결 앱 열기」
+  // 휴대전화에 뜨는 창을 그대로 닮은 작은 그림: 누를 곳에 빨간 테두리와 손가락을 붙인다(어르신은 글보다 그림을 보고 찾으신다)
+  const HOT = 'outline:3px solid #dc2626;outline-offset:2px;border-radius:8px;';
+  function pic(kind) {
+    const w = el('div'); w.setAttribute('aria-hidden', 'true'); w.style.cssText = 'margin:6px 0 0;padding:10px 12px;border-radius:12px;background:#eef2f4;border:1px solid #d5dde1;font-size:15px;line-height:1.35;color:#374151;font-weight:400';
+    const line = (t, css) => { const d = w.appendChild(el('div', t)); d.style.cssText = css || ''; return d; };
+    const btns = (a, b) => { const r = w.appendChild(el('div')); r.style.cssText = 'display:flex;justify-content:flex-end;gap:22px;margin-top:8px;font-weight:700'; if (a) r.appendChild(el('span', a)).style.cssText = 'color:#6b7280;padding:3px 4px'; const x = r.appendChild(el('span', b)); x.style.cssText = HOT + 'color:#1d4ed8;padding:3px 8px;background:#fff'; r.appendChild(el('span', '👈')).style.cssText = 'margin-left:-12px;font-size:19px'; };
+    if (kind === 'down') { line('K전자출결.apk 파일을 다운로드할까요?'); btns('취소', '다운로드'); }
+    if (kind === 'open') { const r = line('', 'display:flex;align-items:center;gap:8px'); r.appendChild(el('span', '⬇️')); r.appendChild(el('span', '다운로드 완료  K전자출결.apk')).style.cssText = 'flex:1;min-width:0'; const x = r.appendChild(el('b', '열기')); x.style.cssText = HOT + 'color:#1d4ed8;padding:3px 8px;background:#fff'; r.appendChild(el('span', '👈')).style.cssText = 'font-size:19px'; }
+    if (kind === 'allow') { line('이 출처의 알 수 없는 앱을 설치할 수 없습니다'); btns('취소', '설정'); const r = line('', 'display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:9px;border-top:1px dashed #b8c4ca'); r.appendChild(el('span', '이 출처 허용')).style.cssText = 'flex:1'; const t = r.appendChild(el('span')); t.style.cssText = HOT + 'border-radius:16px;display:inline-block;width:46px;height:26px;background:#2563eb;position:relative'; t.appendChild(el('span')).style.cssText = 'position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff'; r.appendChild(el('span', '👈')).style.cssText = 'font-size:19px'; }
+    if (kind === 'install') { line('K 전자출결 앱을 설치하시겠습니까?'); btns('취소', '설치'); }
+    if (kind === 'block') { const r = line('', 'display:flex;align-items:center;gap:8px'); r.appendChild(el('span', '보안 위험 자동 차단')).style.cssText = 'flex:1'; const t = r.appendChild(el('span')); t.style.cssText = HOT + 'border-radius:16px;display:inline-block;width:46px;height:26px;background:#9ca3af;position:relative'; t.appendChild(el('span')).style.cssText = 'position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff'; r.appendChild(el('span', '👈')).style.cssText = 'font-size:19px'; }
+    if (kind === 'icon') { const r = line('', 'display:flex;align-items:center;gap:10px'); const i = r.appendChild(el('img')); i.src = ICON; i.alt = ''; i.width = 44; i.height = 44; i.style.cssText = 'border-radius:12px;' + HOT; r.appendChild(el('span', '👈')).style.cssText = 'font-size:19px'; r.appendChild(el('span', 'K 전자출결')); }
+    return w;
+  }
+  function steps(box, list) { // [큰 글, 작은 글, 그림]
+    const ol = box.appendChild(el('ol')); ol.style.cssText = 'list-style:none;margin:0 0 8px;padding:0';
+    list.forEach((x, i) => { const li = ol.appendChild(el('li')); li.style.cssText = 'display:flex;gap:10px;margin:12px 0'; li.appendChild(el('b', String(i + 1))).style.cssText = 'flex:none;width:30px;height:30px;border-radius:50%;background:#0f766e;color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center';
+      const d = li.appendChild(el('div')); d.style.cssText = 'flex:1;min-width:0'; d.appendChild(el('div', x[0])).style.cssText = 'font-size:20px;font-weight:700;line-height:1.35'; if (x[1]) d.appendChild(el('div', x[1])).style.cssText = 'font-size:16px;color:#4b5563;line-height:1.4'; if (x[2]) d.appendChild(pic(x[2])); });
+  }
+  let tried = null; // 설치 안내에서 「출결 앱 열기」를 누른 때: 앱이 열리지 않고 이 화면이 그대로면 어디서 막혔는지 묻는다
+  function openLink(box, text, go, css, later, keep) { const onNo = () => stuck(go, later, keep);
+    let cur = null, watch = null; const a = button(box, text, appIntent(go, null), css, () => {
+      tap('open', cur, go); tried = { at: Date.now(), go: go, later: later, keep: keep }; let left = false; const seen = () => { if (document.hidden) left = true; }; document.addEventListener('visibilitychange', seen); window.addEventListener('blur', seen); clearTimeout(watch);
+      watch = setTimeout(() => { document.removeEventListener('visibilitychange', seen); window.removeEventListener('blur', seen); if (!left && !document.hidden && a.isConnected) { tried = null; onNo(); } }, 1900); // 삼성 인터넷은 앱이 없으면 아무 일도 일어나지 않는다(12/24·25에 두 분이 여기서 열 번 넘게 누르셨다)
+    });
+    return { a, use: (t) => { cur = t; a.href = appIntent(go, t); } };
+  }
+  // 받는 동안과 받은 뒤: 이어서 누를 것(그림)과 「출결 앱 열기」
   function guide(go, later, keep) { // keep: 앱을 지웠다가 다시 까는 분(서버에는 등록되어 있어 저절로 닫히면 안 된다)
-    const box = sheet('출결 앱 설치하기', 380); title(box); headline(box, PLAY ? '「설치」를 누르세요' : '휴대전화에 뜨는 단추를 차례로 누르세요');
-    if (!PLAY) { const ol = box.appendChild(el('ol')); ol.style.cssText = 'margin:0 0 10px;padding-left:1.3em;font-size:19px;line-height:1.4;font-weight:700';
-      [['「다운로드」', '「무시하고 다운로드」라고 나오기도 합니다.'], ['「열기」', '안 보이면 화면 맨 위를 아래로 쓸어내려 「K전자출결.apk」를 누르세요.'], ['「설치」', '「설정」이 나오면 누르고, 「이 출처 허용」을 켠 뒤 뒤로 가세요.']].forEach((x) => { const li = ol.appendChild(el('li', x[0])); li.style.cssText = 'margin:7px 0'; li.appendChild(el('div', x[1])).style.cssText = 'font-size:16px;font-weight:400;color:#4b5563'; }); }
-    let cur = null; const open = button(box, '설치했어요 · 출결 앱 열기', appIntent(go, null), STRONG + ';min-height:60px', () => { tap('open', cur, go); });
-    getLink(button(box, '다시 받기', null, SOFT), go, null);
-    const d = box.appendChild(el('details')); d.style.cssText = 'margin:8px 0;font-size:16px;color:#374151'; d.appendChild(el('summary', '설치가 안 될 때')).style.cssText = 'padding:8px 0;color:#0f766e;font-weight:700;cursor:pointer';
-    ['「보안 위험 자동 차단」 때문에 막힌다고 나오면: 휴대전화 설정 → 보안 및 개인정보 보호 → 보안 위험 자동 차단을 끄고 다시 해 주세요. 설치한 뒤 다시 켜셔도 됩니다.', '「앱이 설치되지 않음」이라고 나오면: 예전에 받은 출결 앱을 지우고 다시 설치해 주세요.', 'Play 프로텍트가 검사를 권하면 「앱 검사」를 누르고 끝날 때까지 기다려 주세요. 유해한 앱이라고 나오면 멈추고 선생님께 말씀해 주세요.'].forEach((x) => { d.appendChild(el('p', x)).style.cssText = 'margin:0 0 8px'; });
-    const web = button(d, '설치하지 않고 인터넷으로 열기', droidURL(go, null), PLAIN + ';font-size:16px;min-height:48px'); web.target = '_blank'; web.rel = 'noopener';
-    footer(box, false, later, keep); keepFresh((t) => { cur = t; open.href = appIntent(go, t); web.href = droidURL(go, t); });
+    const box = sheet('출결 앱 설치하기', 400); title(box); headline(box, PLAY ? '「설치」를 누르세요' : '휴대전화에 뜨는 단추를 차례로 누르세요');
+    if (!PLAY) { para(box, '교육원이 직접 만든 앱이라 「출처를 알 수 없는 앱」이라고 나옵니다. 그대로 이어서 하시면 됩니다.', 'font-size:16px;color:#374151');
+      steps(box, [['「다운로드」를 누릅니다', '「무시하고 다운로드」라고 나오기도 합니다.', 'down'], ['「열기」를 누릅니다', '안 보이면 화면 맨 위를 손가락으로 쓸어내리세요.', 'open'], ['「설정」이 나오면 「이 출처 허용」을 켭니다', '켠 다음 휴대전화의 「뒤로」를 누르세요. 안 나오면 넘어갑니다.', 'allow'], ['「설치」를 누릅니다', '', 'install']]); }
+    const o = openLink(box, '설치했어요 · 출결 앱 열기', go, STRONG + ';min-height:62px', later, keep);
+    if (!PLAY) button(box, '설치가 안 돼요', null, SOFT + ';font-weight:700', () => stuck(go, later, keep, true)); else getLink(button(box, '다시 받기', null, SOFT), go, null);
+    footer(box, false, later, keep); keepFresh((t) => { o.use(t); }); box.scrollTop = 0;
+  }
+  // 어디서 막혔는지 고르면 그 자리에서 할 일만 보여 준다. 설치를 못 해도 오늘 출석은 할 수 있게 마지막 길을 늘 둔다
+  function stuck(go, later, keep, asked) {
+    const box = sheet('출결 앱 설치하기', 400); title(box); headline(box, asked ? '휴대전화에 무엇이 보이나요?' : '아직 설치되지 않았습니다'); if (!asked) para(box, '휴대전화에 무엇이 보이나요?', 'font-size:19px;font-weight:700');
+    const pick = (t, f) => button(box, t, null, SOFT + ';justify-content:flex-start;text-align:left;font-size:18px;font-weight:700;min-height:58px', f);
+    pick('아무것도 안 나와요', () => tip(go, later, keep, '받은 파일을 여세요', [['화면 맨 위를 손가락으로 쓸어내립니다', '', null], ['「K전자출결.apk」를 누릅니다', '안 보이면 아래 「다시 받기」를 누르세요.', 'open'], ['「설치」를 누릅니다', '', 'install']]));
+    pick('「설정」이나 「이 출처 허용」이 나와요', () => tip(go, later, keep, '「이 출처 허용」을 켜세요', [['「설정」을 누르고 「이 출처 허용」을 켭니다', '', 'allow'], ['휴대전화의 「뒤로」를 누릅니다', '', null], ['「설치」를 누릅니다', '', 'install']]));
+    pick('「보안 위험 자동 차단」이라고 나와요', () => tip(go, later, keep, '「자동 차단」을 잠깐 끄세요', [['휴대전화의 「설정」을 엽니다', '화면 맨 위를 쓸어내리면 톱니바퀴 ⚙ 가 있습니다.', null], ['「보안 및 개인정보 보호」를 누릅니다', '맨 위 돋보기에 「자동 차단」이라고 써서 찾아도 됩니다.', null], ['「보안 위험 자동 차단」을 누르고 끕니다', '설치한 다음 다시 켜셔도 됩니다.', 'block'], ['여기로 돌아와 「다시 받기」를 누릅니다', '', null]]));
+    pick('설치했는데 안 열려요', () => tip(go, later, keep, '앱 그림을 눌러 여세요', [['휴대전화 첫 화면이나 앱 모음에서 이 그림을 찾아 누릅니다', '이름은 저절로 나옵니다. 맞으면 「네」를 누르세요.', 'icon']]));
+    const dayURL = (t) => { const u = droidURL(go, t); return u + (u.includes('?') ? '&' : '?') + 'web=1'; }; // web=1: 오늘은 설치를 다시 묻지 않고 인터넷 화면에서 바로 출석한다
+    const web = button(box, '설치하지 않고 출석하기', dayURL(null), PLAIN + ';font-size:18px;font-weight:700;min-height:58px;margin-top:16px'); web.target = '_blank'; web.rel = 'noopener';
+    para(box, '「악성 앱」이나 「유해한 앱」이라고 나오면 멈추고 선생님께 보여 주세요.', 'font-size:15px;color:#4b5563');
+    footer(box, false, later, keep); keepFresh((t) => { web.href = dayURL(t); }); box.scrollTop = 0;
+  }
+  function tip(go, later, keep, head, list) {
+    const box = sheet('출결 앱 설치하기', 400); title(box); headline(box, head); steps(box, list);
+    const o = openLink(box, '설치했어요 · 출결 앱 열기', go, STRONG + ';min-height:62px', later, keep);
+    getLink(button(box, '다시 받기', null, SOFT + ';font-weight:700'), go, null); button(box, '◀ 다른 것이 보여요', null, PLAIN, () => stuck(go, later, keep, true));
+    footer(box, false, later, keep); keepFresh((t) => { o.use(t); }); box.scrollTop = 0;
   }
   // 아이폰: 비콘은 '사파리 본체'에서만 읽을 수 있다(홈 화면 K앱·카카오톡·크롬 안에서는 도우미가 붙지 않는다).
   //  - 사파리에서 K앱을 쓰면 그 자리에서 출결 화면으로 간다.
@@ -18382,6 +18435,19 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
     if (opening) return; opening = true; const n = note('출결 화면을 여는 중입니다…');
     ticket().then((t) => { location.assign(webURL(go, t)); }, () => { location.assign(webURL(go)); }).then(() => { setTimeout(() => { opening = false; n.remove(); }, 4000); });
   };
+  // 강사(00기): 앱을 설치하지 않고 강사 화면을 바로 연다. 교실 비콘을 쓰지 않아 인터넷 화면으로 충분하고, 로그인은 확인표로 저절로 된다(처음 연 휴대전화 한 대만 된다)
+  window.attOpenStaff = function () {
+    if (opening) return; if (navigator.onLine === false) { note('인터넷 연결을 확인해 주세요.', 3000); return; } opening = true; askFacts(); const n = note('강사 화면을 여는 중입니다…'); const end = (ms) => { setTimeout(() => { opening = false; n.remove(); }, ms); };
+    Promise.race([ticket(), new Promise((r) => setTimeout(() => r(null), 6500))]).then((t) => {
+      if (!t) { opening = false; n.remove(); note('지금은 열 수 없습니다. 잠시 뒤에 다시 눌러 주세요.', 4000); return; } tap('open', t, '');
+      if (android) { const u = droidURL('', t) + '&web=1'; if (!standalone || !window.open(u, '_blank')) location.assign(u); end(2500); return; }
+      if (iphone && standalone) { // 홈 화면 K앱: 사파리로 연다. 열리지 않으면 누를 단추를 보여 준다
+        let left = false; const seen = () => { if (document.hidden) left = true; }; document.addEventListener('visibilitychange', seen); location.href = 'x-safari-' + webURL('', t);
+        setTimeout(() => { document.removeEventListener('visibilitychange', seen); opening = false; n.remove(); if (left || document.hidden || document.getElementById('att-app-choice')) return; const box = sheet('강사 화면 열기'); headline(box, '강사 화면 열기'); const a = button(box, '강사 출결 열기', webURL('', t), STRONG); a.target = '_blank'; a.rel = 'noopener'; footer(box, false, null); }, 1800); return;
+      }
+      location.assign(webURL('', t)); end(4000);
+    });
+  };
   // 처음인 사람에게 저절로 띄우는 받기 창. 휴대전화에서만. 「나중에 하기」를 누르면 later를 부른다
   window.attFirstInstall = function (later) {
     if (document.getElementById('att-app-choice')) return true; if (tablet && later) return false; if (android) { panel('', true, later); return true; } if (iphone) { iosPanel('', true, later); return true; } return false;
@@ -18396,7 +18462,7 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
   // 휴대전화의 「뒤로」: 떠 있는 상자부터 닫는다
   if (typeof window.smartBack === 'function') { const back = window.smartBack; window.smartBack = function () { if (document.getElementById('att-app-choice')) { backClose(); return true; } const ov = document.getElementById('attnOv'); if (ov && ov.attClose) { ov.attClose(); return true; } return back.apply(this, arguments); }; }
   // 「출결 앱 열기」를 눌렀는데 앱이 없어 이 자리로 돌아왔다
-  function noApp() { const m = /^#attno(?:=(\w+))?$/.exec(location.hash); if (!m || !android) return; history.replaceState(history.state, '', location.pathname + location.search); setGot(0); setTimeout(() => panel(okGo(m[1]), false, null, true), 60); }
+  function noApp() { const m = /^#attno(?:=(\w+))?$/.exec(location.hash); if (!m || !android) return; history.replaceState(history.state, '', location.pathname + location.search); const go = okGo(m[1]); if (tried && Date.now() - tried.at < 5000) { const t = tried; tried = null; setTimeout(() => stuck(go || t.go, t.later, t.keep), 60); return; } setGot(0); setTimeout(() => panel(go, false, null, true), 60); }
   window.addEventListener('hashchange', noApp);
   window.attHandset = android ? 'android' : iphone ? 'iphone' : '';
   // 새 판이 뒤에서 다 준비되면 첫 화면에 가만히 있을 때 한 번 새로 연다(두 번 열지 않아도 바뀐 화면이 보이게).
@@ -18504,10 +18570,22 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
   var last = null, lastAt = 0, busy = false, shownFor = '';
   // 안드로이드에서 출결 앱을 아직 쓰지 않는 사람: 휴대전화를 등록하지 않았거나, 인터넷 화면으로 등록했다
   function needApp(d) { return window.attHandset === 'android' && (d.phone === false || d.app === false); }
+  // 강사 카드: 단추 하나. 명부에 이름이 없으면 까닭을 알려 준다
+  function drawStaff(d, box, old) {
+    window.attPhoneReady = null; window.attPhoneApp = undefined; var hand = window.attHandset || '';
+    var card = el('section'); card.id = 'attnCard'; card.setAttribute('aria-label', '강사 출결'); var hd = el('div', 'attn-h'); hd.appendChild(el('span', '', '👩‍🏫 강사 전자출결')); hd.appendChild(el('span', '')); card.appendChild(hd);
+    if (!d.found) card.appendChild(el('p', 'attn-note', '출결 강사 명부에서 이름을 찾지 못했습니다. 원장님께 말씀해 주세요.'));
+    else if (!hand) card.appendChild(el('p', 'attn-note', '강사 출결은 휴대전화의 K앱에서 열어 주세요.'));
+    else { var b = el('button', 'attn-row attn-main', '📲 강사 출결 열기 ›'); b.type = 'button'; b.onclick = function () { window.attOpenStaff(); }; card.appendChild(b);
+      card.appendChild(el('p', 'attn-note', d.phone ? '맡은 교시의 출석을 보고 서명합니다. 출근·퇴근도 여기서 누릅니다.' : '아이디·비밀번호 없이 바로 들어갑니다. 처음 연 휴대전화 한 대만 됩니다.')); }
+    var mount = document.getElementById('sayuAlertBox') || document.getElementById('adBannerBox');
+    if (old) old.replaceWith(card); else if (mount && mount.parentNode) mount.parentNode.insertBefore(card, mount); else (box.querySelector('.mode-content') || box).prepend(card);
+  }
   function draw(d, w, cached) {
     var old = document.getElementById('attnCard'); var box = home();
     var key = w ? keyOf(w) : ''; var seen = (key && store(key)) || {};
     var list = d && d.on && d.found ? rows(d, seen) : [];
+    if (box && w && d && d.on && d.staff) { drawStaff(d, box, old); return; } // 00기 = 강사
     window.attPhoneReady = d && d.on && d.found && typeof d.phone === 'boolean' ? d.phone : null; window.attPhoneApp = d && typeof d.app === 'boolean' ? d.app : undefined; // app: 플레이 스토어 앱으로 등록(true) / K앱처럼 설치(false)
     if (!box || !w || !d || !d.on || !d.found) { if (old) old.remove(); return; } // 출결 명단에 등록된(교육원이 승인한) 수강생에게만 보인다
     var hand = window.attHandset || ''; var need = needApp(d); var first = d.phone === false && !need; // first: 아직 출석용 휴대전화를 등록하지 않았다(아이폰·컴퓨터)
@@ -18571,7 +18649,7 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
     if (!w || !home()) return;
     if (!force && last && last.k === keyOf(w) && Date.now() - lastAt < 60000) { draw(last.d, w); return; }
     if (!last) { // 서버 답을 기다리지 않고 먼저 그린다: 지난번 답이 있으면 그것으로, 처음이면 전자출결을 쓰는 기수인지로
-      var old = store(keyOf(w) + '|d'); if (old && old.on && old.found) draw(old, w, true);
+      var old = store(keyOf(w) + '|d'); if (old && old.on && (old.found || old.staff)) draw(old, w, true);
       else if (!old && (window.ATT_FIRST_COHORTS || []).indexOf(w['기수'].replace(/\D/g, '')) >= 0 && w['기관명'].trim() === window.ATT_FIRST_INST) draw({ on: true, found: true, phone: false, name: w.name, sayu: 0, ot: null, docs: { n: 0, titles: [] }, pr: null, at: '' }, w, true);
     }
     if (busy) return; busy = true;
@@ -18579,7 +18657,7 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
       if (!tk) return null;
       return fetch(ATT + '/api/kapp/news', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: tk, who: w }) })
         .then(function (r) { return r.ok ? r.json() : null; });
-    }).then(function (d) { if (d && who() && keyOf(who()) === keyOf(w)) { last = { k: keyOf(w), d: d }; lastAt = Date.now(); store(keyOf(w) + '|d', d); if (!(d.on && d.found) && typeof window.attCloseInstall === 'function') window.attCloseInstall('none'); draw(d, w); } })
+    }).then(function (d) { if (d && who() && keyOf(who()) === keyOf(w)) { last = { k: keyOf(w), d: d }; lastAt = Date.now(); store(keyOf(w) + '|d', d); if (!(d.on && (d.found || d.staff)) && typeof window.attCloseInstall === 'function') window.attCloseInstall('none'); draw(d, w); } })
       .catch(function () { /* 출결 서버에 닿지 않으면 조용히 넘어간다 */ })
       .then(function () { busy = false; });
   }
@@ -18601,7 +18679,7 @@ window.ATT_FIRST_COHORTS=["59"]; window.ATT_FIRST_INST="고려요양보호사교
     }).catch(function () { return null; }).then(function (t) { clearTimeout(timer); return t; });
   };
   // K앱 「사유서」 카드: 전자출결을 쓰는 사람의 사유서는 출결에 있다(K앱 것은 비어 있어 「내역이 없습니다」로 보인다). 그 사람만 출결의 사유서로 보내고 다른 기수는 그대로 둔다
-  if (typeof window.sayuOpen === 'function') { var sayu0 = window.sayuOpen; window.sayuOpen = function () { var w = who(); if (w && last && last.k === keyOf(w) && last.d && last.d.on && last.d.found && window.attHandset) { open('sayu'); return; } return sayu0.apply(this, arguments); }; }
+  if (typeof window.sayuOpen === 'function') { var sayu0 = window.sayuOpen; window.sayuOpen = function () { var w = who(); if (w && last && last.k === keyOf(w) && last.d && last.d.on && last.d.found && !last.d.staff && window.attHandset) { open('sayu'); return; } return sayu0.apply(this, arguments); }; }
   window.attNewsCheck = check;
   // K앱 첫 화면이 보이는 순간 바로(1.5초를 기다리지 않는다)
   (function wait(n) { if (who() && home()) { check(false); return; } if (n > 0) setTimeout(function () { wait(n - 1); }, 120); })(80);
